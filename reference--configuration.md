@@ -1,169 +1,47 @@
 # Configuration
 
-commaKit is configured through standard R/Bioconductor files plus project-specific settings. This page documents each configuration file and its purpose.
+Active contributors: Carl Stone
 
-## DESCRIPTION
+## Purpose
 
-The `DESCRIPTION` file defines package metadata, dependencies, and Bioconductor compatibility.
+This page lists the configurable inputs of commaKit: the arguments accepted by the `commaData()` constructor, and the package options and environment variables that control error tracking and structured logging. Constructor details are drawn from the roxygen in `R/commaData_constructor.R`; the option names come from `R/commaKit-package.R` and `R/logger.R`.
 
-| Field | Value |
-|---|---|
-| Package | `commaKit` |
-| Title | Comparative Microbial Methylomics Analysis Kit |
-| Version | `0.2.0` |
-| R | `>= 4.3.0` |
-| CI target | R 4.5 |
-| License | MIT + file LICENSE |
-| URL | `https://github.com/carl-stone/commaKit`, `https://carl-stone.github.io/commaKit/` |
-| BugReports | `https://github.com/carl-stone/commaKit/issues` |
-| Encoding | UTF-8 |
-| Roxygen | `list(markdown = TRUE)` |
-| Config/roxygen2/version | 8.0.0 |
-| Config/testthat/edition | 3 |
-| VignetteBuilder | knitr |
-| LazyData | false |
-| biocViews | Sequencing, Epigenetics, Coverage, DifferentialMethylation, GenomeAnnotation, DataImport, Visualization |
+## Constructor arguments
 
-The `Collate` field controls the load order of all 38 R source files, starting with `commaKit-package.R`, then `logger.R`, then the class/constructor files. `logger.R` loads early so its `.comma_*` helpers exist before the constructor uses them.
+`commaData()` (`R/commaData_constructor.R`) parses one or more methylation calling output files and assembles them into a sites x samples `commaData` object.
 
-## Runtime options
-
-commaKit has no analysis tuning options (all analysis parameters are function arguments), but it does expose an opt-in observability layer through R options and environment variables read by `R/logger.R`. All are off by default. See [logging and error tracking](systems--logging) for behavior.
-
-| Option | Environment variable | Default | Purpose |
+| Argument | Type | Default | Description |
 |---|---|---|---|
-| `commaKit.log` | `COMMAKIT_LOG` | `FALSE` | Enable structured JSON log events (truthy: `1`, `true`, `yes`, `json`, `structured`) |
-| `commaKit.log.connection` | -- | `stdout()` | Connection that JSON log lines are written to |
-| `commaKit.error_tracking` | `COMMAKIT_ERROR_TRACKING` | `FALSE` | Enable breadcrumb capture and error events |
-| `commaKit.sentry.dsn` | `COMMAKIT_SENTRY_DSN` / `SENTRY_DSN` | unset | Sentry DSN; presence alone enables error tracking |
-| `commaKit.error_tracking.reporter` | -- | unset | In-process function receiving error event payloads |
-| `commaKit.error_tracking.events` | -- | `list()` | Bounded buffer of recent captured events |
-| `commaKit.error_tracking.breadcrumbs` | -- | `list()` | Bounded breadcrumb ring buffer |
-| `commaKit.error_tracking.max_breadcrumbs` | -- | `50` | Breadcrumb buffer size |
-| `commaKit.error_tracking.max_events` | -- | `25` | Stored-event buffer size |
-| `commaKit.error_tracking.user` | `COMMAKIT_USER_ID` / `..._EMAIL` / `..._NAME` | unset | User context attached to events |
-| `commaKit.error_tracking.release` | `SENTRY_RELEASE` | `commaKit@<version>` | Release tag on events |
-| `commaKit.error_tracking.environment` | `COMMAKIT_ENVIRONMENT` / `SENTRY_ENVIRONMENT` | `production` | Environment tag on events |
-| `commaKit.error_tracking.timeout` | `COMMAKIT_ERROR_TRACKING_TIMEOUT` | `2` | Sentry POST read timeout (seconds) |
-| `commaKit.error_tracking.connect_timeout` | `COMMAKIT_ERROR_TRACKING_CONNECT_TIMEOUT` | `1` | Sentry POST connect timeout (seconds) |
+| `files` | named character vector | required | Maps sample names to file paths, for example `c(ctrl_1 = "/path/ctrl_1.bed")`. Names must match `colData$sample_name`. |
+| `colData` | `data.frame` | required | One row per sample. Must contain `sample_name` and `replicate`. An optional `condition` column is used by design-aware functions such as `diffMethyl()`. Extra columns are preserved. |
+| `genome` | named integer vector, FASTA path, `DNAStringSet`, or `BSgenome`, or `NULL` | `NULL` | Genome size information. Multi-sequence sources are restricted to chromosomes present in the data. Chromosomes are treated as circular by default when genome info is attached. |
+| `annotation` | GFF3/BED path, `GRanges`, or `NULL` | `NULL` | Genomic annotation. If `NULL`, the annotation slot stays empty. |
+| `mod_type` | character vector or `NULL` | `NULL` | Modification types to retain (for example `"6mA"` or `c("6mA", "5mC")`). `NULL` keeps all detected types. |
+| `motif` | character string or `NULL` | `NULL` | A DNA motif (for example `"GATC"`) to locate genome-wide with `findMotifSites()`, stored in `motifSites`. Requires `genome` to be a FASTA, `DNAStringSet`, or `BSgenome` (not an integer vector). Distinct from per-site `rowData(object)$motif`. |
+| `expected_mod_contexts` | named list or `NULL` | `NULL` | Maps mod_type strings to motif vectors, for example `list("6mA" = "GATC", "5mC" = c("CCWGG", "CCGG"))`. Sites whose `mod_context` does not match are dropped. Use `NA` in the motif vector to retain NA-motif (Dorado/Megalodon) sites. |
+| `min_coverage` | integer | `5L` | Minimum read depth. Sites with coverage below this in a sample have their beta value set to `NA`; coverage is preserved. |
+| `caller` | character string | `"modkit"` | The methylation caller that produced the input files. One of `"modkit"`, `"megalodon"`, or `"dorado"`. |
 
-These options are also documented in the package-level help (`R/commaKit-package.R`, "Package options").
+## Package options and environment variables
 
-When error tracking is enabled, sensitive context fields are scrubbed before any event leaves the process. `R/logger.R` redacts values whose names match patterns such as `password`, `token`, `secret`, `dsn`, `authorization`, `cookie`, and `email`, replacing them with `[REDACTED]`. See [logging and error tracking](systems--logging#sensitive-field-redaction).
+commaKit records structured breadcrumbs and can capture or forward error events when contextual error tracking is enabled. All tracking is off by default. The logger redacts sensitive fields (for example anything matching `password`, `secret`, `token`, `dsn`, `email`) before emitting events, so DSNs and credentials passed through context are masked. See `R/commaKit-package.R` and `R/logger.R`.
 
-## .env.example
+| Option (and env var) | Type | Default | Effect |
+|---|---|---|---|
+| `commaKit.error_tracking` (`COMMAKIT_ERROR_TRACKING`) | logical / string | off | Master switch. Enable with `TRUE`, `"1"`, `"true"`, `"yes"`, `"sentry"`, or `"structured"` to capture error events. |
+| `commaKit.error_tracking.events` | list | unset | Read-only sink. Captured error events are stored here when tracking is enabled. |
+| `commaKit.error_tracking.reporter` | function | unset | In-process callback `function(event)` that receives each error event payload. |
+| `commaKit.sentry.dsn` (`SENTRY_DSN`, `COMMAKIT_SENTRY_DSN`) | string | unset | Sentry DSN. When set and the suggested `curl` package is installed, captured errors are sent to Sentry. A non-empty DSN also implicitly enables tracking. |
+| `commaKit.error_tracking.user` | list | env-derived | Optional user context attached to events; falls back to `COMMAKIT_USER_*` environment variables. |
+| `commaKit.error_tracking.release` | string | package version | Release identifier for events; falls back to `SENTRY_RELEASE`, then `commaKit@<version>`. |
+| `commaKit.error_tracking.environment` | string | `"production"` | Environment label; falls back to `COMMAKIT_ENVIRONMENT`, then `SENTRY_ENVIRONMENT`. |
+| `commaKit.error_tracking.timeout` | numeric (seconds) | `2` | Request timeout for sending events; falls back to `COMMAKIT_ERROR_TRACKING_TIMEOUT`. |
+| `commaKit.error_tracking.connect_timeout` | numeric (seconds) | `1` | Connection timeout for sending events; falls back to `COMMAKIT_ERROR_TRACKING_CONNECT_TIMEOUT`. |
 
-`.env.example` is a checked-in template listing the environment variables the observability layer reads. Developers copy it to `.env` (ignored by git and excluded from the build) and fill in values for local runs. The variables mirror the runtime options above:
+Structured logging to the console is a separate switch: set `commaKit.log` (or `COMMAKIT_LOG`) to a truthy value such as `"1"`, `"true"`, `"json"`, or `"structured"` to emit JSON log lines for parse and construction events.
 
-```text
-COMMAKIT_LOG=false
-COMMAKIT_ERROR_TRACKING=false
-COMMAKIT_SENTRY_DSN=
-COMMAKIT_ERROR_TRACKING_TIMEOUT=2
-COMMAKIT_ERROR_TRACKING_CONNECT_TIMEOUT=1
-COMMAKIT_ENVIRONMENT=development
-COMMAKIT_USER_ID=
-COMMAKIT_USER_EMAIL=
-COMMAKIT_USER_NAME=
-```
+## Related pages
 
-`.gitignore` ignores `.env` and `.env.*` while keeping `.env.example` tracked (`!.env.example`), and `.Rbuildignore` excludes both `.env` files from the package tarball. The user-identity values (`COMMAKIT_USER_EMAIL` in particular) are exactly the kind of field the logger redacts before shipping events.
-
-## renovate.json
-
-`renovate.json` configures Renovate to open dependency-update PRs for GitHub Actions and Dockerfile images only. It extends `config:recommended`, restricts `enabledManagers` to `github-actions` and `dockerfile`, enforces a `minimumReleaseAge` of `7 days`, labels PRs `type:admin`/`area:bioconductor`/`priority:low`, and groups the two managers into separate PRs. R package versions stay pinned by `renv.lock` rather than Renovate. The file is excluded from the build via `.Rbuildignore`.
-
-## _pkgdown.yml
-
-Minimal pkgdown configuration for the documentation site:
-
-```yaml
-url: https://carl-stone.github.io/commaKit/
-template:
-  bootstrap: 5
-destination: docs/_site
-```
-
-The `destination: docs/_site` line keeps generated site output separate from tracked `docs/` content (ADRs and agent docs). The site is built and deployed by `.github/workflows/pkgdown.yaml`.
-
-## .lintr
-
-Style enforcement configuration:
-
-| Linter | Setting |
-|---|---|
-| `indentation_linter` | 2-space indent |
-| `line_length_linter` | 80 characters |
-| `object_name_linter` | `snake_case`, `camelCase`, `dotted.case`, `symbols`; internal functions match `^\\.[A-Za-z][A-Za-z0-9._]*$` |
-| `object_usage_linter` | Disabled (NULL) |
-| Encoding | UTF-8 |
-
-Exclusions: `renv`, `man`, `docs`.
-
-## .Rbuildignore
-
-Excludes non-package files from R CMD check/build. Notable patterns:
-
-```text
-^renv$
-^renv\.lock$
-^commaKit\.Rproj$
-^\.Rproj\.user$
-^\.lintr$
-^\.pre-commit-config\.yaml$
-^\.env($|\.)
-^\.env\.example$
-^renovate\.json$
-^\.github$
-^data-raw$
-^dev$
-^docs$
-^_pkgdown\.yml$
-^CLAUDE\.md$
-^.*AGENTS\.md$
-^\.codex$
-^\.letta$
-^\.lteams$
-^test-timing-report\.csv$
-^test-timing-output\.txt$
-```
-
-This keeps agent state, knowledge bundles, development scripts, CI config, local `.env` files, the Renovate config, and the test-timing report artifacts out of the built package tarball.
-
-## .Rprofile
-
-The project `.Rprofile` sets up the renv environment for local development. It is excluded from the package build via `.Rbuildignore`.
-
-## renv.lock
-
-Pins the complete dependency tree for reproducible local development:
-
-| Field | Value |
-|---|---|
-| R version | 4.5.3 |
-| Bioconductor version | 3.22 (RELEASE_3_22) |
-| Repositories | BioCsoft, BioCann, BioCexp, BioCworkflows, BioCbooks, CRAN |
-
-The lock file contains exact package versions for all dependencies. CI sets `RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"` to avoid auto-restoring during CI runs (the Bioconductor Docker container provides the needed packages).
-
-## Key source files
-
-| File | Purpose |
-|---|---|
-| `DESCRIPTION` | Package metadata, dependencies, Bioconductor views |
-| `R/commaKit-package.R` | Package-level "Package options" documentation |
-| `R/logger.R` | Reads the logging and error-tracking options; redacts sensitive context |
-| `.env.example` | Template of observability environment variables |
-| `_pkgdown.yml` | pkgdown site configuration |
-| `.lintr` | Linter configuration |
-| `.Rbuildignore` | Build exclusion patterns |
-| `renovate.json` | Renovate dependency-update configuration |
-| `.github/PULL_REQUEST_TEMPLATE.md` | PR template (issue closing keywords) |
-| `renv.lock` | Dependency lock file (R 4.5.3, Bioc 3.22) |
-
-## See also
-
-- [Dependencies](reference--dependencies) -- full package dependency list
-- [Logging and error tracking](systems--logging) -- what the runtime options control
-- [Tooling](how-to-contribute--tooling) -- development tools and CI
-- [Deployment](deployment) -- CI/CD and site deployment
+- [Data models](reference--data-models)
+- [Dependencies](reference--dependencies)
+- [commaData](primitives--commadata)

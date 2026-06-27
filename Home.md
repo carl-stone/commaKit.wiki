@@ -1,30 +1,61 @@
-# commaKit package overview
+# commaKit
 
-commaKit (Comparative Microbial Methylomics Analysis Kit) is an R/Bioconductor package for genome-wide analysis of bacterial DNA methylation from Oxford Nanopore sequencing data. It accepts output from three methylation callers (modkit, Dorado, Megalodon), supports 6mA, 5mC, and 4mC modifications in a single unified container, and covers the full workflow from raw files through quality control, site annotation, differential methylation testing, enrichment analysis, and publication-quality visualization.
+commaKit (Comparative Microbial Methylomics Analysis Kit) is an R/Bioconductor package for genome-wide analysis of bacterial DNA methylation from Oxford Nanopore sequencing data. It reads output from the modkit, Dorado, and Megalodon callers, holds 6mA, 5mC, and 4mC modifications together in one container, and covers the full workflow from raw files through quality control, site annotation, differential methylation testing, enrichment analysis, and publication-quality plots.
 
-## What it does
+## What the package does
 
-Bacterial DNA methylation plays a role in gene regulation, restriction-modification systems, and epigenetic inheritance. Oxford Nanopore sequencing can detect base modifications directly from the raw signal, but the downstream analysis tooling for bacterial methylomes has been limited. commaKit fills this gap by providing:
+A methylation experiment in commaKit starts with per-sample caller output and ends with annotated, statistically tested, plotted results. Everything flows through one S4 object, `commaData`, which extends Bioconductor's `RangedSummarizedExperiment`. Rows are 1-bp genomic sites, columns are samples, and methylation beta values, read coverage, and per-base-call counts live in named assay matrices.
 
-- A unified data container (`commaData`) that stores multiple modification types, coverage, and sample metadata together
-- Three statistical backends for differential methylation testing (methylKit, limma, quasi-binomial F-test)
-- Genome annotation with list-column storage that preserves all feature associations per site
-- GO and KEGG enrichment analysis with target/regulator gene role semantics
-- Eight visualization functions covering QC, genome tracks, metagene profiles, volcano plots, and heatmaps
+The package is deliberately **modification-type agnostic**: there are no special cases for 6mA versus 5mC. Every analysis function accepts a `mod_type` (or `mod_context`) argument, and the default behavior runs each modification context independently so biologically distinct signals (for example 6mA at GATC versus 6mA at ACCACC) never get pooled.
 
 ## Who uses it
 
-Researchers analyzing bacterial methylation from Oxford Nanopore data, particularly those working with non-model organisms where modification types and motifs may not be known in advance. The package is modification-type agnostic and compatible with any monoploid genome.
+The audience is researchers studying bacterial epigenetics who have Oxford Nanopore reads basecalled with modification tags. A typical user has three control replicates and three treatment replicates, wants to know which sites change methylation between conditions, and wants the answer expressed in interpretable methylation percentages with genome-wide multiple-testing correction.
+
+## The workflow at a glance
+
+```mermaid
+graph LR
+    Files[modkit / Dorado / Megalodon files] -->|commaData| CD[commaData object]
+    CD -->|methylomeSummary, plot_*| QC[Quality control]
+    CD -->|annotateSites| Ann[Annotated sites]
+    Ann -->|diffMethyl| DM[Differential methylation]
+    DM -->|results, filterResults| Res[Result table]
+    Res -->|enrichMethylation| Enr[GO / KEGG enrichment]
+    Res -->|plot_volcano, plot_heatmap| Viz[Plots]
+```
+
+| Step | Function(s) | Wiki page |
+|---|---|---|
+| Load data | `commaData()` | [Data import](features--data-import) |
+| Quality control | `methylomeSummary()`, `coverageDepth()`, `plot_pca()` | [Quality control](features--quality-control) |
+| Annotate sites | `annotateSites()`, `loadAnnotation()` | [Site annotation](features--site-annotation) |
+| Differential methylation | `diffMethyl()`, `results()`, `filterResults()` | [Differential methylation](features--differential-methylation) |
+| Enrichment | `enrichMethylation()`, KEGG builders | [Enrichment analysis](features--enrichment-analysis) |
+| Visualization | eight `plot_*()` functions | [Visualization](features--visualization) |
+| Regional / export | `slidingWindow()`, `summarizeRegions()`, `writeBED()` | [Regional analysis and export](features--regional-analysis-and-export) |
 
 ## Quick links
 
-- [Architecture](overview--architecture) -- system design, data container, and pipeline overview
-- [Getting started](overview--getting-started) -- installation, prerequisites, and first analysis
-- [Glossary](overview--glossary) -- domain vocabulary and package-specific terms
-- [Codebase statistics](by-the-numbers) -- quantitative snapshot of the repo
-- [History](lore) -- timeline from CoMMA to commaKit
-- [Systems](systems) -- internal subsystem documentation
-- [Analysis workflow](features--analysis-workflow) -- end-to-end user workflow
+- New to the codebase? Read the [architecture overview](overview--architecture) and [getting started](overview--getting-started).
+- Want the vocabulary? See the [glossary](overview--glossary).
+- Curious about the central object? See [commaData](primitives--commadata).
+- Want to contribute? Start at [how to contribute](how-to-contribute).
+- Why is it built this way? See [design decisions](background--design-decisions).
+
+## Project facts
+
+| Field | Value |
+|---|---|
+| Package | `commaKit` |
+| Version | `0.2.0` |
+| Language | R (>= 4.3.0), Bioconductor style, CI pinned to R 4.5 / Bioconductor 3.22 |
+| License | MIT |
+| Repository | [carl-stone/commaKit](https://github.com/carl-stone/commaKit) |
+| Core object | `commaData`, an S4 class extending `RangedSummarizedExperiment` |
+| Maintainer | Carl Stone |
+
+commaKit was previously developed under the names CoMMA and comma. See [lore](lore) for the full history.
 
 ---
 

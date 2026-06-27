@@ -1,85 +1,40 @@
 # Development workflow
 
-The development cycle is: branch, code, test, PR, review, merge. The goal is trust, not bureaucracy: every commit should tell a coherent story and leave the repository in a working state. All changes go through a branch and PR, no matter how small; direct pushes or merges to `main` are not allowed.
+Every change to commaKit moves through a fixed cycle: branch, code, validate, document, style, open a PR, review, merge. No change reaches `main` outside this cycle, including typo fixes, `.gitignore` or `.Rbuildignore` edits, documentation, and `.github/` config changes.
 
-## Branch policy
+## The cycle
 
-### main
+1. **Branch.** Start from an up-to-date `main` and create a feature branch. Never commit directly to `main`.
+2. **Code.** Make the smallest coherent change. One logical change per commit, and the repository should work after every commit.
+3. **Validate.** Run the narrowest test command that proves the change. See [testing](how-to-contribute--testing) for the command set.
+4. **Document.** If roxygen comments changed, run `Rscript -e "devtools::document()"` and commit the generated `man/*.Rd` files in the same commit as their source. If `README.Rmd` changed, rebuild and commit `README.md` and its figures together.
+5. **Style.** Run `Rscript -e "styler::style_pkg()"` before committing. CI enforces the tidyverse style guide (2-space indentation, 80-character line width). See [tooling](how-to-contribute--tooling).
+6. **PR.** Push the branch and open a pull request using the template below.
+7. **Review.** Carl reviews for scientific and product judgment, not clerical diff inspection. The PR summary should state what changed, why it matters, what was tested, and any assumptions that need domain judgment.
+8. **Merge.** After approval and green CI, the PR merges into `main`.
 
-`main` is the current known-good development state. It does not mean perfect, but it means no half-finished refactors, no mystery piles of uncommitted work, and no knowingly broken examples or tests. `main` is protected by convention (not yet by branch protection rules): every change reaches it through a PR.
+## Branching conventions
 
-### Feature branches
+Nontrivial work happens on a branch. Branch names follow `type/short-description`:
 
-All work happens on a branch, including typo fixes, `.gitignore` / `.Rbuildignore` edits, documentation updates, and GitHub issue template or config changes under `.github/`. Use branches for:
+| Type prefix | Use for |
+|---|---|
+| `test/` | test additions or reorganization |
+| `fix/` | bug fixes |
+| `docs/` | documentation and config |
+| `api/` | exported function or argument changes |
+| `feature/` | new functionality |
+| `refactor/` | internal restructuring without behavior change |
+| `release/` | release preparation |
+| `pm/` | project-management changes |
 
-- Exported function changes
-- S4 class changes
-- Statistical behavior changes
-- Parser changes
-- Plot semantics changes
-- Test additions across multiple files
-- Vignette rewrites
-- Release preparation
-- Anything where rollback might matter
-
-### Branch naming format
-
-```text
-type/short-description
-```
-
-Allowed types:
-
-```text
-test/
-fix/
-docs/
-api/
-feature/
-refactor/
-release/
-pm/
-```
-
-Examples:
-
-```text
-test/full-pipeline-integration
-docs/data-import-troubleshooting
-fix/sliding-window-circular-boundary
-api/mod-type-vector-consistency
-release/0.1.0
-```
-
-### No direct-to-main commits
-
-There are no direct-to-main exceptions. Every change, including typo fixes, small config changes, documentation updates, and project-management docs, goes through a branch and PR. When in doubt, branch.
+Examples: `test/full-pipeline-integration`, `fix/sliding-window-circular-boundary`, `api/mod-type-vector-consistency`, `release/0.2.1`. The branch and release policy is defined in `dev/knowledge/branching-releases.md`.
 
 ## Commit discipline
 
-### One logical change per commit
+A good commit answers what changed, why, which files belong together, and whether it can be reviewed without guessing. Stage files intentionally (`git add R/diffMethyl.R tests/testthat/test-diffMethyl.R`) rather than `git add -A`. Do not mix formatting with behavior changes; commit reformatting separately. Never commit secrets, local scratch, or agent state directories (`.codex/`, `.letta/`, `.lteams/`). The full policy lives in `dev/knowledge/git-discipline.md`.
 
-Good commit boundaries: one bug fix, one documentation update, one test reorganization, one feature.
-
-Bad commit boundaries: "stuff", "updates", README changes plus statistical model changes plus unrelated test renames.
-
-### Stage intentionally
-
-Prefer staging specific files:
-
-```bash
-git add R/diffMethyl.R tests/testthat/test-diffMethyl.R
-```
-
-Avoid casual broad staging (`git add .`, `git add -A`) unless you have carefully reviewed every file.
-
-### Commit messages
-
-```text
-Short imperative summary.
-
-One or two sentences explaining why this change exists and what problem it solves.
-```
+## The closing-keyword rule
 
 When a commit fully implements a GitHub issue, include a closing keyword so GitHub auto-closes the issue when the commit reaches `main`:
 
@@ -89,100 +44,35 @@ Fix malformed CIGAR handling in Dorado parser.
 Closes #231
 ```
 
-Closing keywords are `Closes #N`, `Fixes #N`, and `Resolves #N`. A bare `(#N)` reference does not close the issue. The PR template (`.github/PULL_REQUEST_TEMPLATE.md`) includes a "Closes" section as a reminder.
+Valid keywords are `Closes #N`, `Fixes #N`, and `Resolves #N`. A bare `(#N)` reference does not close the issue. Use a closing keyword only when the commit actually completes the issue.
 
-### Generated files move with their sources
+## The PR template
 
-- Roxygen edits in `R/*.R` must commit generated `man/*.Rd` changes in the same commit.
-- `README.Rmd` edits must commit generated `README.md` and `man/figures/*` changes in the same commit.
-- Do not commit generated files without the source that generated them.
+Every meaningful change uses this template. It creates a checkpoint, CI history, a readable diff, and a record of decisions.
 
-### Do not mix formatting with behavior
+```markdown
+## Summary
+- What changed
+- Why it changed
 
-If reformatting many files, commit that separately from logic changes. Formatting diffs hide real code changes and make `git blame` harder.
+## Test plan
+- [ ] devtools::test()
+- [ ] devtools::document() if roxygen changed
+- [ ] devtools::check() if release-like or high-risk
 
-## Standard workflow
+## Risk
+Low / Medium / High
 
-### Normal feature or fix
+What could break?
 
-```bash
-git status --short
-git switch -c test/full-pipeline-integration
-# make changes
-Rscript -e "devtools::test()"
-git status --short
-git diff
-git add specific-files
-git commit -m "Clear message explaining the change"
-git push -u origin test/full-pipeline-integration
-gh pr create
+## Notes for Carl
+Scientific/domain assumptions, decisions needed, or anything that needs product-owner judgment.
 ```
 
-### Small docs or config fix
+The template includes a "Closes" reminder so the PR states which issues it resolves. When work originates from commaBot, point the PR back to the Linear `commaKit Symphony` project.
 
-Even one-line fixes go through a branch and PR:
+## Release drafter and never weakening checks
 
-```bash
-git status --short
-git switch main
-git pull --ff-only
-git switch -c docs/fix-typo-in-readme
-# edit one or two files
-git diff
-git add specific-file
-git commit -m "Clear message"
-git push -u origin docs/fix-typo-in-readme
-gh pr create --web
-```
+`release-drafter.yaml` accumulates merged PR titles into a draft release note, so write PR titles as if they will appear in a changelog. A named release is a separate, deliberate step: it requires a clean tree, passing `devtools::test()` and `devtools::check()`, an updated `NEWS.md` and `DESCRIPTION` version, and a pushed tag (`release/x.y.z` -> PR -> `main` -> tag `vx.y.z`). Tags are reserved for real releases.
 
-### Release workflow
-
-```bash
-git switch main
-git pull
-git switch -c release/0.1.0
-# update DESCRIPTION, NEWS, docs
-Rscript -e "devtools::test()"
-Rscript -e "devtools::check()"
-git commit
-git push -u origin release/0.1.0
-gh pr create
-# after merge
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-Release flow: `release/x.y.z` -> PR -> `main` -> tag `vx.y.z` -> GitHub release.
-
-## Validation before committing
-
-| Change type | Command |
-|---|---|
-| R code | `Rscript -e "devtools::test()"` |
-| Roxygen edits | `Rscript -e "devtools::document()"` |
-| README edits | `Rscript -e "devtools::build_readme()"` |
-| Formatting (before any commit) | `Rscript -e "styler::style_pkg()"` |
-| Test duration check | `Rscript dev/test-timing.R` |
-| PR or release | `Rscript -e "devtools::check()"` |
-
-Run `styler::style_pkg()` before committing: CI enforces the tidyverse style guide (2-space indent, 80-char lines) in the `style.yaml` workflow.
-
-The repository also ships [pre-commit](https://pre-commit.com/) hooks (`.pre-commit-config.yaml`) that automate these checks locally: a `pre-commit` stage runs styler and lintr on changed R files, and a `pre-push` stage runs the full test suite. Install them once with `pre-commit install --install-hooks` so formatting and lint problems are caught before a PR is opened. See [Tooling](how-to-contribute--tooling#pre-commit-hooks) for details.
-
-If tests are not run, say so explicitly in the final summary.
-
-## Key source files
-
-| File | Purpose |
-|---|---|
-| `dev/knowledge/git-discipline.md` | Commit, staging, review, and validation expectations |
-| `dev/knowledge/branching-releases.md` | Branch, PR, version, release, and tag policy |
-| `.github/PULL_REQUEST_TEMPLATE.md` | PR template with a "Closes" section for issue closing keywords |
-| `.github/workflows/R-CMD-check.yaml` | CI check workflow |
-
-## See also
-
-- [Contributing](how-to-contribute) -- work pickup and review expectations
-- [Testing](how-to-contribute--testing) -- test framework and conventions
-- [Tooling](how-to-contribute--tooling) -- CI and build system
-- [Patterns and conventions](how-to-contribute--patterns-and-conventions) -- coding style
+Do not weaken a check to make a PR pass. If a check is too broad or flaky, document the reason and narrow it deliberately rather than disabling it. See [tooling](how-to-contribute--tooling) for the workflow inventory and [deployment](deployment) for the release and pkgdown side.

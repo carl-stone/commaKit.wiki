@@ -1,119 +1,44 @@
 # Debugging
 
-This page covers common errors, gotchas, and edge cases that trip up developers and users of commaKit. Most issues are documented behavior rather than confirmed bugs.
+This page collects errors and traps that recur in commaKit work, with the fix or workaround for each. For the broader catalog of gotchas, see [pitfalls](background--pitfalls); for the conventions that prevent many of them, see [patterns and conventions](how-to-contribute--patterns-and-conventions).
 
-## Turning on structured logging
+## S4 validity failures
 
-When a `commaData()` construction misbehaves, enable the opt-in observability layer to see per-sample progress as structured JSON:
+The `commaData` validity check (`setValidity("commaData", ...)` in `R/commaData_class.R`) is strict, so most construction errors surface there. Common causes:
+
+- **Range width is not 1.** Every genomic site must be a 1-bp range in `rowRanges()`. A range with width != 1 is rejected. Do not move coordinates into ordinary row-data columns.
+- **`mod_type` factor levels.** `mod_type` must be a factor with consistent levels. A stray or unexpected level fails validity.
+- **Beta out of range.** Methylation beta values must lie in `[0, 1]`. Values outside this range, including from a miscomputed `Nmod / Nvalid_cov`, fail validity.
+- **Counts exceeding coverage.** Count assays (`mod_counts`, `canonical_counts`, `other_mod_counts`) must not exceed `coverage` at any site.
+
+When debugging, call `validObject(object)` directly to get the specific failing rule.
+
+## methylKit zero-coverage crash
+
+`diffMethyl()` with the methylKit backend previously crashed on sites that had zero coverage in one or more samples. This is fixed: such sites are now handled and assigned a p-value of 1 rather than aborting the run. If you see a regression here, check that zero-coverage handling survives backend changes.
+
+## The `\donttest{}` versus `\dontrun{}` example trap
+
+CI runs `\donttest{}` examples during `R CMD check`. An example that needs a missing file, an external annotation database, the internet, or heavy data must be wrapped in `\dontrun{}`, not `\donttest{}`. A `\donttest{}` example that depends on something unavailable in CI will crash the check. Keep examples small and based on `comma_example_data` where possible.
+
+## Non-ASCII R CMD check notes
+
+Non-ASCII characters in R source, roxygen comments, or examples raise `R CMD check` notes. Keep all R sources ASCII. This applies to documentation prose embedded in roxygen as well.
+
+## R 4.6.0 S4Vectors break
+
+R 4.6.0 introduced an S4Vectors incompatibility that breaks the package. CI pins R 4.5 (Bioconductor 3.22) to avoid it. Develop and validate against R 4.5; use `dev/run-r-4.5.sh` or the devcontainer to match CI (see [tooling](how-to-contribute--tooling)).
+
+## `org.EcK12.eg.db` requires `::` syntax
+
+Examples and code that use the `org.EcK12.eg.db` annotation database must reference it with explicit `::` syntax. Calling it without the namespace qualifier fails because it is a suggested dependency that is not attached. Guard suggested-package use with `requireNamespace()` and call through `::`.
+
+## Opt-in error tracking and logging
+
+`R/logger.R` provides an opt-in structured logging and error-tracking layer used by the parsers and constructor. It is off by default. Turn it on to capture breadcrumbs while reproducing a failure:
 
 ```r
-options(commaKit.log = TRUE)        # or Sys.setenv(COMMAKIT_LOG = "true")
-cd <- commaData(files, colData, caller = "modkit")
+options(commaKit.error_tracking = TRUE)
 ```
 
-This prints events such as `sample_parse_started`, `sample_parse_finished`, `expected_mod_contexts_sites_dropped`, and `commaData_construct_finished`. To capture the context of a parse failure, also set `options(commaKit.error_tracking = TRUE)` and inspect `getOption("commaKit.error_tracking.events")`. See [logging and error tracking](systems--logging) for all options.
-
-## Common gotchas
-
-### methylKit crashes on zero-coverage sites
-
-**What happens:** `methylKit::calculateDiffMeth()` crashes when a site has zero coverage in all samples after filtering.
-
-**Fix:** commaKit wraps this and assigns `p = 1` (consistent with the null hypothesis). A regression test exists in `tests/testthat/test-diffMethyl.R`.
-
-**User impact:** Should not crash anymore, but may be surprising that such sites get `padj = 1` instead of `NA`.
-
-### CI pinned to R 4.5
-
-**Why:** S4Vectors C API breaks in R 4.6.0. Bioconductor has not patched yet.
-
-**Impact:** None for users. Developers must use R 4.5 for CI. The `renv.lock` pins R 4.5.3.
-
-### Non-ASCII characters cause R CMD check notes
-
-**What:** Characters like the multiplication sign in documentation cause encoding notes.
-
-**Fix:** Replaced with ASCII equivalents (e.g., `x`).
-
-**Impact:** None. Cosmetic only. Avoid non-ASCII in R source, roxygen, and examples.
-
-### `\donttest{}` vs `\dontrun{}` in examples
-
-**What:** CI runs `--run-donttest`, so `\donttest{}` examples execute during R CMD check. Four roxygen examples used `\donttest{}` but referenced files not included in the package, causing crashes.
-
-**Fix:** Changed `\donttest{}` to `\dontrun{}` for examples that need user-provided files, external annotation databases, internet, or heavy data.
-
-**Rule:** Use `\dontrun{}` for examples requiring external resources. Use `\donttest{}` only for examples that can run with bundled data but are slow.
-
-### `org.EcK12.eg.db` requires `::` syntax in examples
-
-**What:** Cannot use `library(org.EcK12.eg.db)` in examples. Must use `org.EcK12.eg.db::org.EcK12.eg.db`.
-
-**Why:** R CMD check does not attach suggested packages during example evaluation.
-
-### `coverage()` vs `siteCoverage()`
-
-**What:** `coverage(commaData)` is a deprecated compatibility wrapper because `IRanges::coverage()` has a different Bioconductor meaning.
-
-**Fix:** Use `siteCoverage(object)` in all new code and documentation.
-
-### `diag()` scalar trap
-
-**What:** If `diag(x)` appears with scalar `x`, it creates an x-by-x identity matrix instead of a 1-by-1 matrix. Silent bug.
-
-**Status:** Verified safe. No `diag()` usage in the codebase. Documented as a convention gotcha for future contributors.
-
-### `S4Vectors::rename()` vs `dplyr::rename()` masking
-
-**What:** If the code uses `rename()` without `dplyr::` prefix, it may call `S4Vectors::rename()` which has different semantics.
-
-**Status:** Verified safe. All `rename()` calls use the `dplyr::rename()` prefix explicitly.
-
-## Edge cases (tested but worth knowing)
-
-### Zero-variance sites in `diffMethyl()`
-
-Sites with identical methylation across all samples get `padj = 1` or `NA` depending on backend. Edge case tests exist.
-
-### Perfect separation in `diffMethyl()`
-
-Sites where one group is all 0 and the other is all 1. Handled by the methylKit wrapper. Edge case tests exist.
-
-### Single-condition sites
-
-Sites that only appear in one condition (all samples in the other condition have `NA`). Edge case tests exist.
-
-### Circular chromosome wrap in `slidingWindow()`
-
-Positions near chromosome boundaries wrap around when `circular = TRUE`. Boundary behavior has known-value tests.
-
-## Validation commands for debugging
-
-```bash
-# Run a specific test file to reproduce an issue
-Rscript -e "testthat::test_file('tests/testthat/test-diffMethyl.R')"
-
-# Run filtered tests
-Rscript -e "devtools::test(filter = 'diffMethyl')"
-
-# Full check to reproduce CI failures
-Rscript -e "devtools::check(build_args = c('--no-build-vignettes'))"
-
-# Full check including vignettes
-Rscript -e "devtools::check()"
-```
-
-## Where to look for known issues
-
-| Source | Content |
-|---|---|
-| `dev/knowledge/known-issues.md` | Confirmed bugs, potential bugs, gotchas, edge cases, missing tests |
-| `dev/knowledge/test-quality.md` | Historical test audit with improvement themes |
-| `tests/testthat/test-integration.R` | End-to-end pipeline test |
-
-## See also
-
-- [Testing](how-to-contribute--testing) -- test framework and conventions
-- [Tooling](how-to-contribute--tooling) -- CI and build system
-- [Logging and error tracking](systems--logging) -- structured logs and error capture
-- [Pitfalls and danger zones](background--pitfalls) -- full known issues catalog
+Captured error events land in `options("commaKit.error_tracking.events")`. You can also register an in-process reporter via `commaKit.error_tracking.reporter`. The logger sanitizes context and redacts sensitive field names before forwarding anything, so it does not leak secrets. See [patterns and conventions](how-to-contribute--patterns-and-conventions) for the full option table.

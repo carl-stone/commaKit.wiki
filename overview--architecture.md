@@ -1,139 +1,127 @@
 # Architecture
 
-commaKit is a single R/Bioconductor package built around one S4 data container and a pipeline of analysis functions that consume and return that container. The design follows Bioconductor conventions: genomic positions in `GRanges`, sample data in `colData`, and quantitative data in assay matrices.
+commaKit is organized around a single S4 data container, `commaData`, that every function consumes and (where it makes sense) returns. The package has no servers, daemons, or background jobs. It is a library: users call exported functions in an R session, and data moves through the `commaData` object from import to results.
 
-## High-level architecture
+## The central object
+
+`commaData` extends `RangedSummarizedExperiment` (`R/commaData_class.R`). The choice of `RangedSummarizedExperiment` over plain `SummarizedExperiment` is deliberate: genomic positions live in `rowRanges()` as 1-bp `GRanges`, which enables native `findOverlaps()`-based operations for annotation and merging.
 
 ```mermaid
 graph TD
-    subgraph Input
-        MK[modkit pileup BED]
-        DR[Dorado BAM]
-        MG[Megalodon BED]
+    subgraph commaData
+        RR["rowRanges(), 1-bp GRanges, one per site"]
+        MC["mcols(rowRanges), mod_type, motif"]
+        A["assays, methylation, coverage, mod_counts,<br/>canonical_counts, other_mod_counts"]
+        CDcol["colData(), sample_name, replicate, condition"]
+        MD["metadata(), caller, min_coverage, annotation,<br/>motifSites, assay layers, result layers"]
+        SI["Seqinfo, genome sizes, circular flags"]
     end
-
-    subgraph Core
-        CD[commaData S4 object]
-        AL[Assay layers]
-        RL[Result layers]
-    end
-
-    subgraph Analysis
-        QC[QC and diagnostics]
-        AN[annotateSites]
-        DM[diffMethyl]
-        EN[enrichMethylation]
-    end
-
-    subgraph Output
-        PL[Plot functions]
-        WB[writeBED]
-        RES[results / filterResults]
-    end
-
-    MK --> CD
-    DR --> CD
-    MG --> CD
-    CD --> AL
-    CD --> RL
-    CD --> QC
-    CD --> AN
-    CD --> DM
-    DM --> RL
-    RL --> RES
-    AN --> EN
-    DM --> EN
-    CD --> PL
-    DM --> PL
-    CD --> WB
+    RR --> MC
+    RR --> SI
 ```
 
-## The commaData container
+| Location | Holds | Accessor |
+|---|---|---|
+| `rowRanges()` | One 1-bp `GRanges` per site | `siteInfo()` (flattened) |
+| `mcols(rowRanges())` | `mod_type` (factor), `motif` (character or `NA`) | `modTypes()`, `motifs()`, `modContexts()` |
+| `assays` | `methylation`, `coverage`, `mod_counts`, `canonical_counts`, `other_mod_counts` | `methylation()`, `siteCoverage()`, `modCounts()`, `canonicalCounts()`, `otherModCounts()` |
+| `colData()` | Per-sample metadata | `sampleInfo()` |
+| `Seqinfo` | Chromosome sizes, circularity | `genomeSizes()`, `seqlengths()` |
+| `metadata()` | `caller`, `min_coverage`, annotation, motif sites, assay/result layer registries | `caller()`, `minCoverage()`, `annotation()`, `motifSites()`, `assayLayers()`, `resultLayers()` |
 
-`commaData` extends `RangedSummarizedExperiment`. This is the central design decision: every function accepts and returns the same object type, so the analysis pipeline is a chain of transformations on a single container.
+For the full breakdown of the object, see [commaData](primitives--commadata). For the assay and result layer registries, see [assay layers](primitives--assay-layers) and [result layers](primitives--result-layers).
 
-| Component | Storage location | Contents |
-|-----------|-----------------|----------|
-| Genomic sites | `rowRanges(object)` | 1-bp `GRanges`, one per methylation site |
-| Site metadata | `mcols(rowRanges(object))` | `mod_type` (factor), `motif` (character), `dm_*` result columns |
-| Sample metadata | `colData(object)` | `sample_name`, `replicate`, `condition` (optional) |
-| Assay matrices | `assays(object)` | `methylation`, `coverage`, `mod_counts`, `canonical_counts`, `other_mod_counts` |
-| Genome info | `seqinfo(rowRanges(object))` | Chromosome sizes from `Seqinfo` |
-| Annotation | `metadata(object)$annotation` | `GRanges` of genomic features |
-| Motif sites | `metadata(object)$motif_sites` | `GRanges` of motif instances |
-| Assay provenance | `metadata(object)$assay_provenance` | Per-layer type, source, parent assays |
-| DM results | `metadata(object)$diffMethyl_results` | Named result layers with statistics |
-| Caller info | `metadata(object)$caller` | "modkit", "dorado", or "megalodon" |
+## Source organization
 
-## Layered assay system
+The `R/` directory groups files by role. The `Collate` field in `DESCRIPTION` fixes the load order so class definitions and registries are available before the functions that depend on them.
 
-Raw evidence assays (`methylation`, `coverage`, `mod_counts`, etc.) are immutable by convention. Derived transformations are added as named layers with full provenance tracking. Each layer records its type, source, parent assays, method, and timestamp. This lets multiple versions of transformed data coexist without overwriting raw evidence.
+```mermaid
+graph TD
+    Class["Core: commaData_class.R,<br/>commaData_constructor.R, accessors.R"]
+    Layers["Registries: assay_layers.R,<br/>result_layers.R"]
+    Parsers["Parsers: parse_modkit.R,<br/>parse_dorado.R, parse_megalodon.R"]
+    Analysis["Analysis: diffMethyl.R, quasi_f.R,<br/>limma_wrapper.R, methylkit_wrapper.R,<br/>multiple_testing.R, results_methods.R"]
+    Annot["Annotation: annotateSites.R,<br/>load_annotation.R, find_motif_sites.R"]
+    Enrich["Enrichment: enrichment.R"]
+    QC["QC/diagnostics: coverage_analysis.R,<br/>m_values.R, methylome_summary.R,<br/>sliding_window.R, summarizeRegions.R"]
+    Plots["Plots: plot_*.R (eight functions)"]
+    Infra["Infra: logger.R, genome_utils.R"]
 
-See [Assay and result layers](systems--assay-and-result-layers) for details.
+    Parsers -->|feed| Class
+    Class --> Layers
+    Class --> Analysis
+    Class --> Annot
+    Annot --> Enrich
+    Analysis --> Enrich
+    Class --> QC
+    Class --> Plots
+    Infra -.-> Class
+    Infra -.-> Parsers
+```
 
-## Layered result system
+| Group | Files | Wiki page |
+|---|---|---|
+| Core class and accessors | `R/commaData_class.R`, `R/commaData_constructor.R`, `R/accessors.R` | [commaData](primitives--commadata) |
+| Layer registries | `R/assay_layers.R`, `R/result_layers.R` | [assay layers](primitives--assay-layers), [result layers](primitives--result-layers) |
+| Parsers | `R/parse_modkit.R`, `R/parse_dorado.R`, `R/parse_megalodon.R` | [Data import](features--data-import) |
+| Differential methylation | `R/diffMethyl.R`, `R/quasi_f.R`, `R/limma_wrapper.R`, `R/methylkit_wrapper.R`, `R/multiple_testing.R`, `R/results_methods.R` | [Differential methylation](features--differential-methylation) |
+| Annotation | `R/annotateSites.R`, `R/load_annotation.R`, `R/find_motif_sites.R` | [Site annotation](features--site-annotation) |
+| Enrichment | `R/enrichment.R` | [Enrichment analysis](features--enrichment-analysis) |
+| QC and diagnostics | `R/coverage_analysis.R`, `R/m_values.R`, `R/methylome_summary.R`, `R/sliding_window.R`, `R/summarizeRegions.R` | [Quality control](features--quality-control), [Regional analysis and export](features--regional-analysis-and-export) |
+| Plots | `R/plot_coverage.R`, `R/plot_distribution.R`, `R/plot_pca.R`, `R/plot_genome_track.R`, `R/plot_metagene.R`, `R/plot_tss_profile.R`, `R/plot_volcano.R`, `R/plot_heatmap.R`, `R/plot_helpers.R` | [Visualization](features--visualization) |
+| Infrastructure | `R/logger.R`, `R/genome_utils.R` | [Patterns and conventions](how-to-contribute--patterns-and-conventions) |
 
-Each `diffMethyl()` run can be stored as a named result layer. Multiple analysis runs (different methods, thresholds, or filters) coexist in the same object. The active/default result is mirrored into bare `dm_*` columns in `rowData` for backward compatibility.
-
-See [Differential methylation](systems--differential-methylation) for details.
-
-## Observability layer
-
-A small, opt-in observability layer (`R/logger.R`) emits structured JSON log events and captures Sentry-style error reports with breadcrumbs. It is off by default, adds no dependencies to normal runs, and is wired only into the `commaData()` constructor's parse-then-merge path. See [logging and error tracking](systems--logging).
-
-## Analysis pipeline
-
-The pipeline flows in seven stages:
-
-1. **Construction** -- `commaData()` parses caller files and merges samples by GRanges overlap
-2. **QC** -- `methylomeSummary()`, `coverageDepth()`, `varianceByDepth()`, `mValues()`
-3. **Annotation** -- `annotateSites()` maps sites to genomic features via `findOverlaps()`
-4. **Differential methylation** -- `diffMethyl()` with three backends, looping by `mod_context`
-5. **Results extraction** -- `results()` and `filterResults()` with DESeq2-style interface
-6. **Enrichment** -- `enrichMethylation()` runs GO/KEGG ORA and GSEA
-7. **Visualization** -- eight `plot_*()` functions, all returning ggplot objects
+## Data flow through the pipeline
 
 ```mermaid
 graph LR
-    A[commaData constructor] --> B[QC functions]
-    B --> C[annotateSites]
-    C --> D[diffMethyl]
-    D --> E[results / filterResults]
-    E --> F[enrichMethylation]
-    D --> G[plot_volcano / plot_heatmap]
-    C --> H[plot_metagene / plot_tss_profile]
-    A --> I[plot_coverage / plot_pca]
+    subgraph Import
+        F[per-sample files] --> P[parser]
+        P --> Merge["findOverlaps merge<br/>by position + mod_type + motif"]
+        Merge --> CD[commaData]
+    end
+    subgraph Analyze
+        CD --> AS[annotateSites]
+        AS --> DM[diffMethyl per mod_context]
+        DM --> RL[result layer + dm_* mirror]
+    end
+    subgraph Report
+        RL --> R[results / filterResults]
+        R --> EN[enrichMethylation]
+        R --> PL[plot_volcano / plot_heatmap]
+    end
 ```
 
-## Key design principles
+Two contracts hold this flow together:
 
-- **Modification-type agnostic**: no hardcoded type checks; 6mA, 5mC, 4mC, and future types all work
-- **mod_context as analysis unit**: differential testing groups by `mod_type x motif` (e.g., `6mA_GATC`), not just `mod_type`
-- **GRanges-based alignment**: sites merge by `findOverlaps()` with mod_type/motif checks, never by string keys
-- **Genome sizes from Seqinfo**: never hardcoded organism values
-- **List-column annotations**: all feature associations preserved per site, never collapsed to nearest
-- **Beta-scale effect sizes**: `dm_delta_beta` always on 0-1 scale, even when backends use M-values internally
-- **Genome-wide multiple testing**: p-values corrected across all mod_contexts in a single call
-- **No tidyverse**: base R, Bioconductor APIs, and explicit namespace calls only
+1. **Alignment is by genomic position, never by string keys.** The constructor merges per-sample data with `GenomicRanges::findOverlaps()` plus explicit `mod_type`/`motif` checks. `site_key` (for example `chr_sim:50176:+:6mA:GATC`) is a display label only, not an alignment key. See [design decision D-012](background--design-decisions).
+2. **Analysis loops by `mod_context`, and multiple-testing correction is genome-wide.** `diffMethyl()` tests each `mod_context` group separately but corrects all p-values together across every context tested in one call. See [Differential methylation](features--differential-methylation).
 
-## Language breakdown
+## External building blocks
 
-The codebase is entirely R, with R Markdown vignettes and YAML configuration:
+commaKit imports a small set of Bioconductor and base packages and treats heavier statistical and annotation backends as optional suggests.
 
-| Language | Files | Lines |
-|----------|-------|-------|
-| R source | 38 | 11,687 |
-| R tests | 43 | 12,300 |
-| R Markdown vignettes | 4 | ~35,000 (with outputs) |
-| Rd documentation | 70 | generated |
-| YAML workflows | 6 | ~310 |
+```mermaid
+graph TD
+    commaKit --> SE[SummarizedExperiment]
+    commaKit --> GR[GenomicRanges]
+    commaKit --> GI[GenomeInfoDb]
+    commaKit --> IR[IRanges]
+    commaKit --> S4[S4Vectors]
+    commaKit --> GG[ggplot2]
+    commaKit --> zoo[zoo]
+    commaKit -.optional.-> mk[methylKit]
+    commaKit -.optional.-> lim[limma]
+    commaKit -.optional.-> cp[clusterProfiler]
+    commaKit -.optional.-> rs[Rsamtools]
+    commaKit -.optional.-> rt[rtracklayer]
+    commaKit -.optional.-> bs[BSgenome / Biostrings]
+```
 
-The test-to-source ratio is approximately 1.08:1, indicating thorough test coverage relative to implementation.
+Required `Imports` cover the data model (`SummarizedExperiment`, `GenomicRanges`, `GenomeInfoDb`, `IRanges`, `S4Vectors`, `BiocGenerics`), plotting (`ggplot2`, `grDevices`), and rolling-window math (`zoo`). Statistical backends (`methylKit`, `limma`), enrichment (`clusterProfiler`, `KEGGREST`, `AnnotationDbi`), and parsers for BAM/GFF (`Rsamtools`, `rtracklayer`, `BSgenome`, `Biostrings`) are `Suggests`, loaded only when the relevant code path runs. See [dependencies](reference--dependencies) for the full list.
 
-## See also
+## Where to start reading code
 
-- [commaData container](systems--comma-data) -- S4 class, constructor, and accessors
-- [Parsers](systems--parsers) -- modkit, Dorado, and Megalodon import
-- [Differential methylation](systems--differential-methylation) -- three statistical backends
-- [Logging and error tracking](systems--logging) -- opt-in observability layer
-- [Design decisions](background--design-decisions) -- rationale for architectural choices
+- To understand the object: `R/commaData_class.R` (validity rules and `show()`) then `R/accessors.R`.
+- To understand import: `R/commaData_constructor.R` then `R/parse_modkit.R`.
+- To understand analysis: `R/diffMethyl.R` then one backend such as `R/quasi_f.R`.

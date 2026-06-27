@@ -1,23 +1,31 @@
 # Fun facts
 
-A handful of quirks and coincidences from the commaKit codebase.
+A short collection of genuinely interesting, factual details about commaKit. For the full story behind these, see the [lore](lore) page.
 
-## The seed is 1312
+## The package has been renamed twice
 
-The synthetic example dataset is generated with a deterministic RNG seed of **1312**. That number has cultural significance in punk and anarchist circles (referencing the "1312" acronym for ACAB), which makes it an unusually charged choice for a Bioconductor package. Whatever the motivation, it guarantees reproducible example data across machines and sessions.
+The project has carried three names. It started as **CoMMA** ("Comparison of Microbial Methylated Adenines"), became **comma** ("Comparative Methylomics for Microbial Analysis", also described as Comparative Microbial Methylomics), and is now **commaKit** ("Comparative Microbial Methylomics Analysis Kit"). Through both renames, the exported `commaData` class and the `comma_example_data` dataset kept their original names so that existing code would keep working.
 
-## Three names, one package
+## The example data is seeded with 1312
 
-commaKit has worn three names. It launched in **June 2022** as **CoMMA** (Comparison of Microbial Methylated Adenines), was renamed to **comma** in **June 2022** with the v0.2.0 historical release, and finally became **commaKit** in **March 2026** as part of the schema v2 rewrite. The rename to commaKit was meant to disambiguate the package from the common punctuation mark and signal its toolkit scope.
+The synthetic example dataset is generated deterministically. `data-raw/create_example_data.R` fixes the random seed at 1312, so the simulated genome, samples, and methylation values are reproducible from run to run.
 
-## A three-year nap
+## There is more test code than package code
 
-Development effectively stopped in **February 2023** after a single trailing commit, then resumed in **March 2026** with 98 commits in that month alone. That is a three-year dormancy followed by one of the most intense bursts of activity in the project's history. The post-gap revival accounts for roughly 86% of all commits.
+The test suite is larger than the package it tests: 12,621 lines of tests against 11,748 lines of R source, a ratio of roughly 1.07 to 1. It is unusual for an R package to ship with more test lines than implementation lines.
 
-## Zero TODOs, zero FIXMEs
+## The version number went down
 
-The entire codebase contains **zero** TODO or FIXME comments. Not in the 11,687 lines of R source, not in the 12,300 lines of tests, not anywhere. Either the authors are unusually disciplined, or unfinished work lives somewhere other than inline comments.
+Informal historical labels in `NEWS.md` climbed as high as 0.6.0 during Bioconductor preparation. When the Schema v2 data model became the new baseline, the version was deliberately reset downward to 0.2.0. The number 0.99.0 is reserved for the eventual Bioconductor submission.
 
-## One file bigger than some whole packages
+## coverage() is deprecated on purpose
 
-`R/enrichment.R` is **1,562 lines** long, more than three times the size of the next-largest file (`R/accessors.R` at 884 lines). That single file is larger than some entire small CRAN packages. It is also larger than the combined size of the 11 durable-knowledge markdown files under `dev/knowledge/`.
+`coverage()` on a `commaData` object is a deprecated compatibility wrapper, and `siteCoverage()` is preferred. This is intentional: `coverage()` already has an established and different meaning in Bioconductor (`IRanges::coverage()`), so the package avoids overloading it.
+
+## CI is pinned to an older R
+
+Continuous integration pins R 4.5 (with Bioconductor 3.22) rather than tracking the newest release. The reason is compatibility: the S4Vectors C API breaks on R 4.6.0, so the pin keeps the build stable.
+
+## One file dominates the source tree
+
+`R/enrichment.R` is the largest source file at about 58 KB. It is larger than the next two biggest files, `R/accessors.R` (~33 KB) and `R/commaData_constructor.R` (~25 KB), combined.

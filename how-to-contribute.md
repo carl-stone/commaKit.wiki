@@ -1,70 +1,47 @@
-# Contributing
+# How to contribute
 
-commaKit is developed by Carl Stone with assistance from AI agents (commaBot). Contributions follow a branch-and-PR workflow with one logical change per commit. This section covers how to pick up work, submit changes, and meet review expectations.
+This section explains how work flows into commaKit, from picking up a task to a merged pull request. commaKit is an R/Bioconductor package (version 0.2.0, R >= 4.3.0, MIT) for bacterial DNA methylation analysis, built around the `commaData` S4 class. Read the repository-root `AGENTS.md` before any change, then the nearest directory `AGENTS.md` for every directory you touch.
 
-## How work is tracked
+## Where work comes from
 
-- **Linear project `commaKit Symphony`** is the primary task queue for Carl-facing work, milestones, and worker dispatch.
-- **GitHub PRs** are the code integration surface.
-- **GitHub Issues** may document public bugs or external contributor work, but are no longer the primary task queue.
-- **`dev/knowledge/`** holds durable project knowledge in an OKF-style bundle.
+Three surfaces matter, and they have distinct roles:
 
-## Picking up work
+| Surface | Role |
+|---|---|
+| Linear project `commaKit Symphony` | Steward queue for Carl-facing work, milestones, decomposition, and worker dispatch. This is the primary task queue. |
+| GitHub Issues (`carl-stone/commaKit`) | Public bug reports and external contributor work. Still tracked, but no longer the primary internal queue. |
+| GitHub pull requests | The code integration surface. Every change lands through a PR. |
 
-1. Run `git status --short --branch` before starting.
-2. Identify whether the work is tied to a Linear issue, GitHub issue, branch, or PR. If none is provided, note that in your final summary.
-3. Read the nearest `AGENTS.md` for every directory you touch.
-4. Search before assuming: use `rg` or `rg --files` for source, tests, and docs.
-5. Make the smallest coherent change that satisfies the request.
-6. Run targeted validation and record the exact command and result.
+If a task is not tied to a Linear issue, GitHub issue, branch, or PR, say so explicitly in your final notes.
 
-## Pull request expectations
+## Start-here checklist
 
-Every meaningful code, test, API, or docs change should have a PR, even if Carl is the only human reviewer. A PR creates a checkpoint, CI history, a readable diff, and a place to discuss decisions.
+Follow this before and during every change:
 
-### Required PR template
+1. Run `git status --short --branch` before editing, so you know the branch and whether the tree already has changes.
+2. Read the nearest `AGENTS.md` for every directory you touch.
+3. Search before assuming. Use `rg` or `rg --files` to find source, tests, and docs rather than guessing.
+4. Make the smallest coherent change that satisfies the request.
+5. Run targeted validation and record the exact command and result.
+6. Do not stage, revert, or overwrite unrelated user or agent changes.
+7. All changes go through PRs. Never push or merge directly to `main`.
+8. When a commit fully implements a GitHub issue, add a closing keyword (`Closes #N`, `Fixes #N`, or `Resolves #N`) to the commit message. A bare `(#N)` reference does not close the issue, so use it only when the work is complete.
 
-```markdown
-## Summary
-- What changed
-- Why it changed
+## Definition of done
 
-## Test plan
-- [ ] devtools::test()
-- [ ] devtools::document() if roxygen changed
-- [ ] devtools::check() if release-like or high-risk
+A change is done when all of the following hold:
 
-## Risk
-Low / Medium / High
-
-What could break?
-
-## Notes for Carl
-Scientific/domain assumptions, decisions needed, or anything that needs product-owner judgment.
-```
-
-## Review expectations
-
-Carl's review role is product and science judgment, not clerical diff inspection. The agent or contributor should summarize what changed, why it matters, what was tested, and what assumptions need Carl's domain judgment.
-
-## Key rules
-
-- Do not stage, revert, or overwrite unrelated user or agent changes.
-- Do not commit secrets, tokens, local paths, or machine-specific caches.
-- Do not hand-edit generated `man/*.Rd` files. Run `devtools::document()` instead.
-- Keep local agent state directories (`.codex/`, `.letta/`, `.lteams/`) out of the repo.
-- Generated files (Rd, README.md, figures) must move with their sources in the same commit.
+- The smallest coherent change for the task is in place, and nothing unrelated was modified.
+- Targeted validation passes, and the exact command and result are recorded in the PR body or worker report. See [testing](how-to-contribute--testing).
+- Roxygen sources and their generated `man/*.Rd` files were regenerated together when documentation changed, and generated README outputs match `README.Rmd`.
+- Code is formatted with `styler` and passes `lintr`. See [tooling](how-to-contribute--tooling).
+- CI checks pass without being weakened.
+- The change is on a branch with an open PR that uses the PR template, and any issue it fully implements is referenced with a closing keyword.
 
 ## Pages in this section
 
-- [Development workflow](how-to-contribute--development-workflow) -- branch, code, test, PR, merge cycle
-- [Testing](how-to-contribute--testing) -- testthat edition 3, fixtures, and conventions
-- [Debugging](how-to-contribute--debugging) -- common errors and gotchas
-- [Tooling](how-to-contribute--tooling) -- devtools, roxygen2, lintr, styler, pre-commit hooks, renv, CI
-- [Patterns and conventions](how-to-contribute--patterns-and-conventions) -- coding style and API conventions
-
-## See also
-
-- [Git discipline](../../dev/knowledge/git-discipline.md) -- commit, staging, and validation expectations
-- [Branching and releases](../../dev/knowledge/branching-releases.md) -- branch, PR, version, and tag policy
-- [Getting started](overview--getting-started) -- installation and first analysis
+- [Development workflow](how-to-contribute--development-workflow): the branch to merge cycle, branching and release conventions, and the PR template.
+- [Testing](how-to-contribute--testing): the testthat suite, validation commands, and what behaviors the suite enforces.
+- [Debugging](how-to-contribute--debugging): common errors, known traps, and the opt-in error-tracking layer.
+- [Tooling](how-to-contribute--tooling): the build and check toolchain, pre-commit hooks, the devcontainer, and the GitHub Actions workflows.
+- [Patterns and conventions](how-to-contribute--patterns-and-conventions): coding patterns, naming rules, and core contracts to preserve.

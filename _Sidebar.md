@@ -1,4 +1,4 @@
-### [commaKit package overview](overview)
+### [commaKit](overview)
   - [Architecture](overview--architecture)
   - [Getting started](overview--getting-started)
   - [Glossary](overview--glossary)
@@ -9,7 +9,7 @@
 
 ---
 
-[Project history](lore)
+[Lore](lore)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ---
 
-### [Contributing](how-to-contribute)
+### [How to contribute](how-to-contribute)
   - [Development workflow](how-to-contribute--development-workflow)
   - [Testing](how-to-contribute--testing)
   - [Debugging](how-to-contribute--debugging)
@@ -26,21 +26,22 @@
 
 ---
 
-### [Systems](systems)
-  - [commaData container](systems--comma-data)
-  - [Assay and result layers](systems--assay-and-result-layers)
-  - [Data parsers](systems--parsers)
-  - [Differential methylation](systems--differential-methylation)
-  - [Site annotation](systems--annotation)
-  - [Enrichment analysis](systems--enrichment)
-  - [Visualization](systems--visualization)
-  - [QC and diagnostics](systems--qc-diagnostics)
-  - [Logging and error tracking](systems--logging)
+### [Features](features)
+  - [Data import](features--data-import)
+  - [Quality control](features--quality-control)
+  - [Site annotation](features--site-annotation)
+  - [Differential methylation](features--differential-methylation)
+  - [Enrichment analysis](features--enrichment-analysis)
+  - [Visualization](features--visualization)
+  - [Regional analysis and export](features--regional-analysis-and-export)
 
 ---
 
-### [Features](features)
-  - [Analysis workflow](features--analysis-workflow)
+### [Primitives](primitives)
+  - [commaData](primitives--commadata)
+  - [Assay layers](primitives--assay-layers)
+  - [Result layers](primitives--result-layers)
+  - [Sites and mod_context](primitives--sites-and-mod-context)
 
 ---
 
@@ -51,6 +52,7 @@
 ### [Background](background)
   - [Design decisions](background--design-decisions)
   - [Pitfalls and danger zones](background--pitfalls)
+  - [Migration context](background--migration-context)
 
 ---
 

@@ -1,64 +1,57 @@
 # Glossary
 
-## Domain terms
+Project-specific vocabulary used across commaKit's source, tests, and documentation. Some terms have an explicit "avoid" alias drawn from the repository's own `CONTEXT.md` glossary.
 
-**6mA**: N6-methyladenine. A DNA base modification where a methyl group is added to the sixth position of adenine. Common in bacteria, often associated with restriction-modification systems and Dam methyltransferase.
+## Data model terms
 
-**5mC**: 5-methylcytosine. A DNA base modification where a methyl group is added to the fifth position of cytosine. Common at CpG sites in eukaryotes but also found in bacteria.
+**commaData**: The central S4 class, extending `RangedSummarizedExperiment`. Rows are sites, columns are samples. Constructed and returned by nearly every function. See [commaData](primitives--commadata).
 
-**4mC**: N4-methylcytosine. A DNA base modification found primarily in bacteria.
+**site**: A 1-bp reference/genomic position represented by one `commaData` row after caller evidence has been mapped and aggregated. Do not use "site" for an unmapped base offset within a read. *Avoid:* read offset, raw base call.
 
-**Beta value**: The proportion of reads called as methylated at a given site, ranging from 0 to 1. A beta of 0.8 means 80% of reads show the modification.
+**read position**: A base offset within an individual sequencing read, before or during alignment. A read position may fail to map to any reference site (for example when inserted or soft-clipped). *Avoid:* genomic site.
 
-**M-value**: The log2 ratio of methylated to unmethylated read counts, `log2((M + a) / (U + a))`, where `a` is a pseudocount (default 0.5). M-values are variance-stabilized relative to beta values and better suited for distance-based analyses like PCA.
+**modified-base call**: Caller evidence that a read position carries a base modification, usually with probability or count support. Becomes site evidence only after mapping to a reference site. *Avoid:* site.
 
-**Delta beta (dm_delta_beta)**: The effect size for differential methylation. Computed as mean beta in treatment minus mean beta in reference. Positive values indicate hypermethylation in treatment. Always reported on the 0-1 beta scale.
+**beta value**: Proportion of reads called methylated at a site, range 0-1. Stored in the `methylation` assay; below-threshold sites are `NA`. Effect sizes (`dm_delta_beta`) are always reported on this scale.
 
-**Oxford Nanopore sequencing**: A long-read sequencing technology that detects DNA base modifications directly from changes in electrical signal as DNA passes through a nanopore.
+**M-value**: `log2((M + alpha) / (U + alpha))`, a variance-stabilized transform of beta values used internally by PCA and the limma backend. Computed by `mValues()`.
 
-**Methylome**: The complete set of methylation states across a genome.
+## Modification terms
 
-## Package-specific terms
+**mod_type**: The chemical modification. Valid values are `6mA`, `5mC`, `4mC`. Stored as a factor in `mcols(rowRanges())`.
 
-**commaData**: The central S4 data container in commaKit. Extends `RangedSummarizedExperiment`. Stores methylation sites as rows (1-bp GRanges), samples as columns, and quantitative data in assay matrices.
+**motif**: The sequence context of a site, such as `GATC` or `CCWGG`. Extracted from the modkit `mod_code` field; `NA` for Dorado and Megalodon callers.
 
-**mod_type**: The chemical modification type of a site. Valid values: `6mA`, `5mC`, `4mC`. Stored as a factor in `mcols(rowRanges(object))`.
+**mod_context**: `paste(mod_type, motif, sep = "_")`, for example `6mA_GATC`. Falls back to `mod_type` alone when motif is `NA` (never `6mA_NA`). Computed on demand by `modContexts()`, not stored as a column. Analyses loop by `mod_context`, not `mod_type`.
 
-**motif**: The sequence context of a methylation site, such as `GATC` or `CCWGG`. Extracted from the modkit `mod_code` field. `NA` for Dorado and Megalodon callers.
+**site_key**: A human-readable display label with colon-separated fields, for example `chr_sim:50176:+:6mA:GATC`. A display string only, never an alignment key.
 
-**mod_context**: The combination of modification type and motif, computed as `paste(mod_type, motif, sep = "_")` (e.g., `6mA_GATC`). Falls back to just `mod_type` when motif is `NA`. This is the primary grouping unit for differential methylation analysis.
+## Input terms
 
-**site_key**: A human-readable display label for a methylation site, formatted as `chrom:position:strand:mod_type:motif` (e.g., `chr1:512:+:6mA:GATC`). This is a computed display column, not an alignment key.
+**modkit pileup bedMethyl**: The primary input format, produced by Oxford Nanopore's modkit `pileup`. Parsed by `R/parse_modkit.R`. *Avoid:* modkit TSV, generic BED.
 
-**site**: A 1-bp genomic position represented by a commaKit row after caller evidence has been mapped and aggregated. Distinct from a read position (a base offset within a sequencing read).
+**modkit count fields**: The authoritative modkit values for coverage and beta: `Nvalid_cov`, `Nmod`, `Ncanonical`, `Nother_mod`. `fraction_modified` is derived and must not override them. *Avoid:* modkit fraction as source of truth.
 
-**Assay layer**: A named assay matrix stored in a `commaData` object with provenance metadata (type, source, parent assays, method, timestamp). Raw evidence assays are immutable by convention; derived transformations are added as new named layers.
+**Dorado**: A basecaller whose aligned BAM carries MM/ML base-modification tags. Parsed by `R/parse_dorado.R`; can hold 6mA, 5mC, and 4mC in one file.
 
-**Result layer**: A named differential methylation result set stored in `metadata(object)$diffMethyl_results`. Each `diffMethyl()` run can create a named layer. The active/default layer is mirrored into bare `dm_*` columns in `rowData` for backward compatibility.
+**Megalodon**: A legacy per-read caller. Parsed by `R/parse_megalodon.R`; requires an explicit `mod_type` because the format cannot infer it.
 
-**modkit pileup**: The primary input format for commaKit. A bedMethyl file produced by `modkit pileup` that contains per-site modification counts. Authoritative count fields: `Nvalid_cov`, `Nmod`, `Ncanonical`, `Nother_mod`.
+## Analysis terms
 
-**Dorado BAM**: An alternative input format. Dorado-aligned BAM files with MM/ML base modification tags. Can contain 6mA, 5mC, and 4mC in one file. Motif is `NA` for Dorado input.
+**assay layer**: A named assay matrix plus provenance, tracked in a small registry in `metadata()`. Raw layers stay immutable; derived layers are added under explicit names. See [assay layers](primitives--assay-layers).
 
-**Megalodon**: A legacy methylation caller. Requires explicit `mod_type` specification. Supported for backward compatibility with existing datasets.
+**result layer**: A named differential-methylation run stored in `metadata()$diffMethyl_results`, with the active run mirrored into bare `dm_*` columns for backward compatibility. See [result layers](primitives--result-layers).
 
-**target gene**: In enrichment analysis, a gene whose body overlaps a differentially methylated site. Methylation may affect the gene's expression.
+**target gene**: A gene whose body overlaps a differentially methylated site. The default `gene_role` in enrichment.
 
-**regulator gene**: In enrichment analysis, a gene whose product binds near a differentially methylated site. Methylation may affect protein binding.
+**regulator gene**: A gene whose product binds near a differentially methylated site (for example a sigma factor). A distinct `gene_role` with its own background universe.
 
-## Caller count fields
+**ORA / GSEA**: Over-representation analysis and gene set enrichment analysis, the two enrichment methods exposed by `enrichMethylation()`.
 
-| Field | Meaning |
-|-------|---------|
-| `Nvalid_cov` | Valid coverage (total reads with valid base calls) |
-| `Nmod` | Reads called as the target modification |
-| `Ncanonical` | Reads called canonical (unmodified) |
-| `Nother_mod` | Reads called as a non-target modification |
+## Project / process terms
 
-Coverage is the sum: `Nmod + Ncanonical + Nother_mod`. Beta is `Nmod / Nvalid_cov`.
+**durable knowledge**: Repository documentation that future contributors treat as current project memory: `dev/knowledge/`, `CONTEXT.md`, and ADRs. Changes in the same branch as the code that makes it stale. *Avoid:* stale project notes, separate cleanup later.
 
-## See also
+**Schema v2**: The data-model migration (the `0.2.0` baseline) that moved genomic positions into `rowRanges()`, derives `mod_context` on demand, and stores caller/coverage metadata in `metadata()`. See [migration context](background--migration-context).
 
-- [Architecture](overview--architecture) -- how these concepts fit together
-- [commaData container](systems--comma-data) -- S4 class details
-- [Design decisions](background--design-decisions) -- why these terms were chosen
+**commaKit Symphony**: The Linear project that serves as the steward queue for maintainer-facing work and agent dispatch. GitHub PRs remain the code integration surface.

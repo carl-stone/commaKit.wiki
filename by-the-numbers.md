@@ -2,111 +2,63 @@
 
 Data collected on 2026-06-27.
 
+This page records the measurable size and shape of the commaKit codebase at version 0.2.0. The figures come from the package source tree, the `DESCRIPTION` file, and the `NAMESPACE` file.
+
 ## Size
 
-commaKit spans 333 commits across 8 active months. The codebase is split across R source, test fixtures, generated Rd documentation, vignettes, and durable knowledge markdown.
+commaKit is a mid-sized R package whose test code is slightly larger than its source code.
 
-### Lines of code by language
+| Metric | Count |
+|---|---|
+| R source files (`R/`) | 38 |
+| R source lines | 11,748 |
+| Test files (`tests/testthat/`) | 45 |
+| Test lines | 12,621 |
+| Vignettes (`.Rmd`) | 4 |
+| Generated help pages (`man/*.Rd`) | 70 |
+| Exported symbols (`NAMESPACE`) | 49 |
 
-| Language | Files | Lines |
-|---|---|---|
-| R (source) | 38 | 11,779 |
-| R (tests) | 43 | 12,214 |
-| Rd (generated docs) | 70 | 4,192 |
-| Rmd (vignettes) | 4 | 1,051 |
-| Markdown (knowledge) | 11 | 1,855 |
+The line counts for source and test code sit close together, with the test suite slightly ahead.
 
 ```mermaid
-xychart-beta
-    title "Lines of code by language"
-    x-axis ["R source", "R tests", "Rd docs", "Vignettes", "Knowledge md"]
+xychart-beta horizontal
+    title "Lines of code: source vs tests"
+    x-axis ["R source", "Tests"]
     y-axis "Lines" 0 --> 13000
-    bar [11779, 12214, 4192, 1051, 1855]
+    bar [11748, 12621]
 ```
 
-The test suite (12,214 lines) is larger than the source it exercises (11,779 lines), giving a test-to-source ratio above 1.0. `R/logger.R` (650 lines) recently grew to add sensitive-field redaction, and is paired with `tests/testthat/test-logger.R` (466 lines). The agent-readiness guardrail script, `inst/scripts/readiness-checks.R` (222 lines), lives under `inst/` rather than `R/` and has its own `tests/testthat/test-readiness-checks.R` (79 lines).
+## Test-to-code ratio
 
-## Activity
-
-### Commits per month
-
-Eight months show commits across the project lifetime, with a three-year gap between February 2023 and March 2026.
-
-| Month | Commits |
-|---|---|
-| 2022-06 | 34 |
-| 2022-07 | 2 |
-| 2022-12 | 9 |
-| 2023-02 | 1 |
-| 2026-03 | 98 |
-| 2026-04 | 43 |
-| 2026-05 | 93 |
-| 2026-06 | 53 |
-
-The post-gap revival (March 2026 onward) accounts for 287 of the 333 total commits, roughly 86%.
-
-### Churn hotspots (last 90 days)
-
-Files touched most frequently in the trailing 90 days. The differential methylation tests and `DESCRIPTION` lead after recent dependency and tooling edits, with the core container and accessor layers close behind.
-
-| Touches | File |
-|---|---|
-| 25 | tests/testthat/test-diffMethyl.R |
-| 25 | DESCRIPTION |
-| 23 | R/accessors.R |
-| 22 | tests/testthat/test-commaData.R |
-| 22 | R/diffMethyl.R |
-| 22 | R/commaData_constructor.R |
-| 22 | NAMESPACE |
-| 21 | tests/testthat/test-accessors.R |
-| 20 | R/plot_tss_profile.R |
-| 20 | R/commaData_class.R |
-| 18 | .Rbuildignore |
-| 15 | tests/testthat/test-mValues.R |
-| 14 | tests/testthat/test-plot_pca.R |
-| 14 | tests/testthat/test-plot_coverage.R |
-| 14 | man/commaData-class.Rd |
-| 14 | data-raw/create_example_data.R |
-| 14 | R/plot_metagene.R |
-| 13 | tests/testthat/test-slidingWindow.R |
-| 13 | tests/testthat/test-plot_tss_profile.R |
-| 13 | data/comma_example_data.rda |
-
-## Bot-attributed commits
-
-Thirteen commits are co-authored by bots (`factory-droid[bot]` plus one `commaBot[bot]`), out of 333 total commits. That is approximately 3.9% of all commits. This is a lower bound on AI-assisted work, since inline AI tools that leave no `Co-authored-by` trace are not counted.
+The test suite contains 12,621 lines against 11,748 lines of source, a ratio of about 1.07 to 1. Having more test lines than implementation lines is unusual for an R package and reflects a deliberate, heavy investment in testing. The project's own roadmap frames test quality as the current priority, so the high ratio is consistent with stated intent rather than incidental.
 
 ## Complexity
 
-### Average file size by directory
+A small number of files account for a large share of the source. The sizes below are on-disk byte sizes read from `R/`.
 
-| Directory | Files | Lines | Avg lines/file |
-|---|---|---|---|
-| R (source) | 38 | 11,779 | 310 |
-| tests/testthat | 43 | 12,214 | 284 |
-| man (Rd docs) | 70 | 4,192 | 60 |
-| vignettes | 4 | 1,051 | 263 |
-| dev/knowledge | 11 | 1,855 | 169 |
+| File | Approx. size | Role |
+|---|---|---|
+| `R/enrichment.R` | ~58 KB | GO/KEGG enrichment analysis |
+| `R/accessors.R` | ~33 KB | S4 accessors for `commaData` |
+| `R/commaData_constructor.R` | ~25 KB | object construction and parsing entry point |
+| `R/plot_tss_profile.R` | ~22 KB | TSS profile plotting |
+| `R/diffMethyl.R` | ~21 KB | differential methylation testing |
+| `R/annotateSites.R` | ~18 KB | site annotation via `findOverlaps()` |
+| `R/logger.R` | ~16 KB | logging utilities |
 
-R source files average roughly 310 lines, while generated Rd documentation averages only 60 lines per file because each Rd covers a single exported symbol.
+`R/enrichment.R` is by some margin the largest file, larger than the next two files combined.
 
-### Largest R files
+## Dependencies
 
-The largest source file, `R/enrichment.R`, is more than three times the size of the second-largest file and is itself larger than several of the smaller source files combined.
+commaKit keeps a small required footprint and pushes optional functionality into suggested packages.
 
-| Lines | File |
+| Category | Count |
 |---|---|
-| 1,562 | R/enrichment.R |
-| 884 | R/accessors.R |
-| 650 | R/logger.R |
-| 613 | R/commaData_constructor.R |
-| 569 | R/plot_tss_profile.R |
-| 481 | R/diffMethyl.R |
-| 462 | R/annotateSites.R |
-| 449 | R/parse_dorado.R |
-| 419 | R/result_layers.R |
-| 364 | R/assay_layers.R |
-| 346 | R/commaData_class.R |
-| 302 | R/results_methods.R |
-| 302 | R/methylkit_wrapper.R |
-| 293 | R/plot_genome_track.R |
+| `Imports` (required) | 12 |
+| `Suggests` (optional) | 20 |
+
+The required imports are BiocGenerics, GenomicRanges, GenomeInfoDb, IRanges, S4Vectors, SummarizedExperiment, zoo, ggplot2, grDevices, methods, stats, and utils. Optional backends and tooling (for example methylKit, limma, clusterProfiler, KEGGREST, Rsamtools, and the vignette toolchain) live in `Suggests` so that the core package stays light.
+
+## A note on commit history
+
+The local checkout is a squashed single-commit snapshot, so per-week commit activity and contributor-level history are not derivable here and are not reported. The meaningful timeline is the version history, which is recorded in `NEWS.md` and narrated on the [lore](lore) page.
