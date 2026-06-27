@@ -23,9 +23,9 @@ These packages are required and installed automatically with commaKit.
 | `IRanges` | Interval arithmetic support for `GRanges` |
 | `S4Vectors` | `DataFrame`, `CharacterList`, `IntegerList`, `NumericList` for list-columns |
 | `SummarizedExperiment` | Base class for `commaData` (`RangedSummarizedExperiment`) |
-| `Rsamtools` | BAM file reading for Dorado parser |
 | `zoo` | Rolling window operations in `slidingWindow()` |
 | `ggplot2` | All `plot_*()` visualization functions |
+| `grDevices` | Color and device helpers used by the `plot_*()` functions |
 | `methods` | S4 class system (`setClass`, `setValidity`, `setMethod`) |
 | `stats` | Statistical utilities (p.adjust, model fitting) |
 | `utils` | Utility functions |
@@ -43,9 +43,12 @@ These packages enable specific features but are not required for core functional
 | `org.EcK12.eg.db` | KEGG enrichment with E. coli | Use `::` syntax in examples |
 | `AnnotationDbi` | Annotation database interface for enrichment | |
 | `rtracklayer` | `loadAnnotation()` with GFF3 and BED files | |
+| `Rsamtools` | BAM file reading for the Dorado parser (`.parseDorado()`) | Optional; `parse_dorado.R` guards it with `requireNamespace()` and errors with an install hint when absent |
 | `Biostrings` | Genome as `DNAStringSet` | |
 | `BSgenome` | `findMotifSites()` with BSgenome objects | |
 | `patchwork` | Multi-panel plot composition | Optional; fallback behavior when absent |
+| `curl` | Sentry envelope POST in error tracking | Only used when a Sentry DSN is configured; see [logging](systems--logging) |
+| `lintr` | Linting changed R files | Used by the `r-lint` pre-commit hook (`dev/precommit.R lint`) |
 | `DelayedArray` | DelayedArray assay support | |
 | `tibble` | Tibble conversion utilities | |
 | `scales` | Plot axis formatting | |
@@ -60,10 +63,11 @@ These packages enable specific features but are not required for core functional
 - Where masks are known, use explicit namespace calls: `dplyr::rename()`, `S4Vectors::DataFrame()`, `GenomicRanges::findOverlaps()`.
 - Prefer base `vapply()`/`lapply()` over superseded `map_dfr()`/`map_dbl()`.
 - Suggested packages are not attached during R CMD check example evaluation. Use `::` syntax in examples that depend on suggested packages.
+- `DESCRIPTION` is the package-first install/check contract, not a development-environment manifest. Developer-only tools (`styler`, `devtools`, `roxygen2`, `pkgdown`, `BiocCheck`, `languageserver`, `httpgd`) are kept out of `Imports`/`Suggests` and installed through the devcontainer, pre-commit setup, or dedicated CI workflows instead. See [`docs/adr/0005-keep-dev-tools-out-of-package-dependencies.md`](https://github.com/carl-stone/commaKit/blob/main/docs/adr/0005-keep-dev-tools-out-of-package-dependencies.md).
 
 ## Repository configuration
 
-The `renv.lock` file pins all package versions for local development. CI sets `RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"` because the Bioconductor Docker container provides the needed packages directly.
+The `renv.lock` file pins all package versions for local development. `renv/settings.json` tracks `Imports`, `Depends`, `LinkingTo`, and `Suggests` as dependency fields, so the lockfile snapshots the full check-ready environment (including `Suggests`) rather than a separate gate-tool manifest. CI sets `RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"` because the Bioconductor Docker container provides the needed packages directly.
 
 Repositories in `renv.lock`:
 

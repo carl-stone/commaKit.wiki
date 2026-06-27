@@ -60,7 +60,7 @@ Carl's review role is product and science judgment, not clerical diff inspection
 - [Development workflow](how-to-contribute--development-workflow) -- branch, code, test, PR, merge cycle
 - [Testing](how-to-contribute--testing) -- testthat edition 3, fixtures, and conventions
 - [Debugging](how-to-contribute--debugging) -- common errors and gotchas
-- [Tooling](how-to-contribute--tooling) -- devtools, roxygen2, lintr, renv, CI
+- [Tooling](how-to-contribute--tooling) -- devtools, roxygen2, lintr, styler, pre-commit hooks, renv, CI
 - [Patterns and conventions](how-to-contribute--patterns-and-conventions) -- coding style and API conventions
 
 ## See also

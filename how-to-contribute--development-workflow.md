@@ -1,16 +1,16 @@
 # Development workflow
 
-The development cycle is: branch, code, test, PR, review, merge. The goal is trust, not bureaucracy: every commit should tell a coherent story and leave the repository in a working state.
+The development cycle is: branch, code, test, PR, review, merge. The goal is trust, not bureaucracy: every commit should tell a coherent story and leave the repository in a working state. All changes go through a branch and PR, no matter how small; direct pushes or merges to `main` are not allowed.
 
 ## Branch policy
 
 ### main
 
-`main` is the current known-good development state. It does not mean perfect, but it means no half-finished refactors, no mystery piles of uncommitted work, and no knowingly broken examples or tests.
+`main` is the current known-good development state. It does not mean perfect, but it means no half-finished refactors, no mystery piles of uncommitted work, and no knowingly broken examples or tests. `main` is protected by convention (not yet by branch protection rules): every change reaches it through a PR.
 
 ### Feature branches
 
-Nontrivial work happens on a branch. Use branches for:
+All work happens on a branch, including typo fixes, `.gitignore` / `.Rbuildignore` edits, documentation updates, and GitHub issue template or config changes under `.github/`. Use branches for:
 
 - Exported function changes
 - S4 class changes
@@ -51,17 +51,9 @@ api/mod-type-vector-consistency
 release/0.1.0
 ```
 
-### Direct-to-main exceptions
+### No direct-to-main commits
 
-Small, low-risk changes may go directly to `main`:
-
-- Typo fixes
-- Small `.gitignore` / `.Rbuildignore` changes
-- Small planning or documentation updates
-- GitHub Issues updates
-- Focused project-management docs
-
-When in doubt, branch.
+There are no direct-to-main exceptions. Every change, including typo fixes, small config changes, documentation updates, and project-management docs, goes through a branch and PR. When in doubt, branch.
 
 ## Commit discipline
 
@@ -88,6 +80,16 @@ Short imperative summary.
 
 One or two sentences explaining why this change exists and what problem it solves.
 ```
+
+When a commit fully implements a GitHub issue, include a closing keyword so GitHub auto-closes the issue when the commit reaches `main`:
+
+```text
+Fix malformed CIGAR handling in Dorado parser.
+
+Closes #231
+```
+
+Closing keywords are `Closes #N`, `Fixes #N`, and `Resolves #N`. A bare `(#N)` reference does not close the issue. The PR template (`.github/PULL_REQUEST_TEMPLATE.md`) includes a "Closes" section as a reminder.
 
 ### Generated files move with their sources
 
@@ -116,15 +118,21 @@ git push -u origin test/full-pipeline-integration
 gh pr create
 ```
 
-### Small direct-to-main fix
+### Small docs or config fix
+
+Even one-line fixes go through a branch and PR:
 
 ```bash
 git status --short
+git switch main
+git pull --ff-only
+git switch -c docs/fix-typo-in-readme
 # edit one or two files
 git diff
 git add specific-file
 git commit -m "Clear message"
-git push
+git push -u origin docs/fix-typo-in-readme
+gh pr create --web
 ```
 
 ### Release workflow
@@ -153,7 +161,13 @@ Release flow: `release/x.y.z` -> PR -> `main` -> tag `vx.y.z` -> GitHub release.
 | R code | `Rscript -e "devtools::test()"` |
 | Roxygen edits | `Rscript -e "devtools::document()"` |
 | README edits | `Rscript -e "devtools::build_readme()"` |
+| Formatting (before any commit) | `Rscript -e "styler::style_pkg()"` |
+| Test duration check | `Rscript dev/test-timing.R` |
 | PR or release | `Rscript -e "devtools::check()"` |
+
+Run `styler::style_pkg()` before committing: CI enforces the tidyverse style guide (2-space indent, 80-char lines) in the `style.yaml` workflow.
+
+The repository also ships [pre-commit](https://pre-commit.com/) hooks (`.pre-commit-config.yaml`) that automate these checks locally: a `pre-commit` stage runs styler and lintr on changed R files, and a `pre-push` stage runs the full test suite. Install them once with `pre-commit install --install-hooks` so formatting and lint problems are caught before a PR is opened. See [Tooling](how-to-contribute--tooling#pre-commit-hooks) for details.
 
 If tests are not run, say so explicitly in the final summary.
 
@@ -163,6 +177,7 @@ If tests are not run, say so explicitly in the final summary.
 |---|---|
 | `dev/knowledge/git-discipline.md` | Commit, staging, review, and validation expectations |
 | `dev/knowledge/branching-releases.md` | Branch, PR, version, release, and tag policy |
+| `.github/PULL_REQUEST_TEMPLATE.md` | PR template with a "Closes" section for issue closing keywords |
 | `.github/workflows/R-CMD-check.yaml` | CI check workflow |
 
 ## See also

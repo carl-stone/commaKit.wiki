@@ -17,6 +17,7 @@ commaKit is organized into internal subsystems that each handle a specific respo
 | Visualization | Eight `plot_*()` functions returning ggplot objects | `R/plot_*.R` |
 | Export | BED file output | `R/writeBED.R` |
 | Genome utilities | Seqinfo validation, circular chromosome detection | `R/genome_utils.R` |
+| [Logging and error tracking](systems--logging) | Opt-in structured JSON logs and Sentry-style error capture | `R/logger.R` |
 
 ## Data flow
 
@@ -43,6 +44,7 @@ graph TD
 - Alignment uses `GenomicRanges::findOverlaps()` with mod_type/motif checks, never string keys.
 - Genome sizes come from `Seqinfo`/`seqlengths()`, never hardcoded organism values.
 - Raw evidence assays are immutable; derived layers are additive with provenance.
+- Observability is opt-in: structured logging and error tracking are off by default and add no dependencies to normal runs.
 
 ## See also
 

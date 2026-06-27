@@ -77,6 +77,10 @@ Each `diffMethyl()` run can be stored as a named result layer. Multiple analysis
 
 See [Differential methylation](systems--differential-methylation) for details.
 
+## Observability layer
+
+A small, opt-in observability layer (`R/logger.R`) emits structured JSON log events and captures Sentry-style error reports with breadcrumbs. It is off by default, adds no dependencies to normal runs, and is wired only into the `commaData()` constructor's parse-then-merge path. See [logging and error tracking](systems--logging).
+
 ## Analysis pipeline
 
 The pipeline flows in seven stages:
@@ -118,11 +122,11 @@ The codebase is entirely R, with R Markdown vignettes and YAML configuration:
 
 | Language | Files | Lines |
 |----------|-------|-------|
-| R source | 37 | 11,060 |
-| R tests | 43 | 11,919 |
+| R source | 38 | 11,687 |
+| R tests | 43 | 12,300 |
 | R Markdown vignettes | 4 | ~35,000 (with outputs) |
 | Rd documentation | 70 | generated |
-| YAML config | 3 | ~30 |
+| YAML workflows | 6 | ~310 |
 
 The test-to-source ratio is approximately 1.08:1, indicating thorough test coverage relative to implementation.
 
@@ -131,4 +135,5 @@ The test-to-source ratio is approximately 1.08:1, indicating thorough test cover
 - [commaData container](systems--comma-data) -- S4 class, constructor, and accessors
 - [Parsers](systems--parsers) -- modkit, Dorado, and Megalodon import
 - [Differential methylation](systems--differential-methylation) -- three statistical backends
+- [Logging and error tracking](systems--logging) -- opt-in observability layer
 - [Design decisions](background--design-decisions) -- rationale for architectural choices

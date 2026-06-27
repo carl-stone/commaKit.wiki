@@ -35,6 +35,7 @@
   - [Enrichment analysis](systems--enrichment)
   - [Visualization](systems--visualization)
   - [QC and diagnostics](systems--qc-diagnostics)
+  - [Logging and error tracking](systems--logging)
 
 ---
 

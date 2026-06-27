@@ -16,7 +16,7 @@ Development effectively stopped in **February 2023** after a single trailing com
 
 ## Zero TODOs, zero FIXMEs
 
-The entire codebase contains **zero** TODO or FIXME comments. Not in the 11,060 lines of R source, not in the 11,907 lines of tests, not anywhere. Either the authors are unusually disciplined, or unfinished work lives somewhere other than inline comments.
+The entire codebase contains **zero** TODO or FIXME comments. Not in the 11,687 lines of R source, not in the 12,300 lines of tests, not anywhere. Either the authors are unusually disciplined, or unfinished work lives somewhere other than inline comments.
 
 ## One file bigger than some whole packages
 

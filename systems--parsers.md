@@ -56,7 +56,7 @@ flowchart TD
 
 ### Dorado parser
 
-`R/parse_dorado.R` reads a Dorado-aligned BAM via `Rsamtools::scanBam`, decoding the MM and ML tags per read. Key steps:
+`R/parse_dorado.R` reads a Dorado-aligned BAM via `Rsamtools::scanBam`, decoding the MM and ML tags per read. `Rsamtools` is an optional (`Suggests`) dependency: `.parseDorado()` guards the call with `requireNamespace("Rsamtools", quietly = TRUE)` and stops with an install hint (`BiocManager::install('Rsamtools')`) when it is missing, so the modkit and Megalodon paths work without it installed. Key steps:
 
 1. For each read, parse the CIGAR string (`.cigarToRefPos()`) into a read-to-reference position map. Soft-clipped (`S`) and inserted (`I`) bases get `NA` reference positions. Hard-clipped (`H`) bases are absent from the sequence.
 2. Parse the MM tag (`.parseMmTag()`) into per-base modification calls. Each MM block has the form `base+code?,delta,delta,...` where deltas are inter-base offsets counting matching-base positions. The parallel ML values are scaled from 0 to 255 to 0 to 1, and a base is called modified when `ML/255 > 0.5`.

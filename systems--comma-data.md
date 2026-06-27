@@ -140,6 +140,7 @@ Accessors in `R/accessors.R` fall into four groups.
 - **Assay and result layers**: assay provenance and DM result layers are recorded in `metadata()` and surfaced by `assayLayers()` and `resultLayers()`. See [assay and result layers](systems--assay-and-result-layers).
 - **Differential methylation**: `diffMethyl()` consumes assays and stores results in `metadata(object)$diffMethyl_results`, grouped by `mod_context`. See [differential methylation](systems--differential-methylation).
 - **Annotation**: `annotateSites()` adds list-columns to `mcols(rowRanges(object))` without collapsing to a single closest feature.
+- **Logging and error tracking**: the constructor is the package's only instrumented production path. It emits structured progress events (`commaData_construct_started`, `sample_parse_started`/`sample_parse_finished`, `expected_mod_contexts_sites_dropped`, `commaData_construct_finished`) and wraps each `parser_fn()` call in `withCallingHandlers()` so parse failures are reported with caller, sample, file, and `min_coverage` context. Both are opt-in. See [logging and error tracking](systems--logging).
 - **Architecture overview**: the container's position in the overall pipeline is documented in [architecture](overview--architecture).
 - **Glossary**: domain terms such as `mod_context`, `motif`, and `site_key` are defined in [glossary](overview--glossary).
 - **Schema reference**: a compact class schema is available in [data models](reference--data-models).
@@ -172,5 +173,6 @@ Accessors in `R/accessors.R` fall into four groups.
 - [Assay and result layers](systems--assay-and-result-layers)
 - [Parsers](systems--parsers)
 - [Differential methylation](systems--differential-methylation)
+- [Logging and error tracking](systems--logging)
 - [Glossary](overview--glossary)
 - [Data models](reference--data-models)

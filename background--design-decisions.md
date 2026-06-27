@@ -1,6 +1,6 @@
 # Design decisions
 
-commaKit has 14 recorded architectural and API decisions (D-001 through D-014) that explain why the package behaves the way it does. When tempted to change something, check here first to understand the rationale. The source of truth is `dev/knowledge/design-decisions.md`.
+commaKit has 14 recorded architectural and API decisions (D-001 through D-014) that explain why the package behaves the way it does, plus a short ADR log under `docs/adr/` for parser and documentation contracts. When tempted to change something, check here first to understand the rationale. The source of truth for the numbered decisions is `dev/knowledge/design-decisions.md`.
 
 ## D-001: diffMethyl loops by mod_context, not mod_type
 
@@ -143,6 +143,20 @@ commaKit has 14 recorded architectural and API decisions (D-001 through D-014) t
 **Consequence:** Repeated unnamed `diffMethyl()` calls replace the compatibility `"diffMethyl"` layer. Explicitly named runs must use unique names unless `overwrite = TRUE`. `resultLayers()` is the public registry view. `results()` and `filterResults()` default to the active result layer.
 
 **Do not change without:** Preserving backward compatibility for bare `dm_*` columns and preserving named multi-run access.
+
+## Architecture decision records (ADRs)
+
+Alongside the `D-001`..`D-014` decisions in `dev/knowledge/design-decisions.md`, the repository keeps a short ADR log under `docs/adr/`. These records capture parser and documentation contracts decided during the 2026 parser-hardening work, plus the dependency-boundary policy in ADR `0005`. They follow the single-context domain-doc layout described in `docs/agents/domain.md` (root `CONTEXT.md` plus `docs/adr/`).
+
+| ADR | Decision | Consequence |
+|---|---|---|
+| [`0001`](https://github.com/carl-stone/commaKit/blob/main/docs/adr/0001-modkit-bedmethyl-delimiters.md) | Support safe modkit bedMethyl delimiter variants (all-tab and modkit mixed-delimiter) only while support stays small and well-tested | The parser must preserve field structure to detect blank required fields instead of repairing them by column shifting |
+| [`0002`](https://github.com/carl-stone/commaKit/blob/main/docs/adr/0002-modkit-counts-authoritative.md) | Treat modkit count fields as authoritative for coverage and beta | Beta is computed from `Nmod / Nvalid_cov`, not the `fraction_modified` column; zero-coverage rows are dropped by the coverage filter, not by a missing fraction |
+| [`0003`](https://github.com/carl-stone/commaKit/blob/main/docs/adr/0003-dorado-read-site-terminology.md) | Distinguish Dorado read-level skips from call-level drops | Docs reserve `site` for mapped reference positions; unmappable modified-base calls are dropped without implying the whole read was skipped |
+| [`0004`](https://github.com/carl-stone/commaKit/blob/main/docs/adr/0004-update-durable-knowledge-with-code.md) | Update durable knowledge in the same branch as code/behavior changes | PRs that change project state, coverage, or user-facing contracts also update `dev/knowledge/`, `CONTEXT.md`, or ADRs |
+| [`0005`](https://github.com/carl-stone/commaKit/blob/main/docs/adr/0005-keep-dev-tools-out-of-package-dependencies.md) | Keep developer-only tools (`styler`, `devtools`, `roxygen2`, `pkgdown`, `BiocCheck`, `languageserver`, `httpgd`) out of `DESCRIPTION` | `DESCRIPTION` stays the package-first install/check contract; contributor tools are installed via the devcontainer, pre-commit setup, and dedicated CI gates, and `Rsamtools` moved to `Suggests` with a `requireNamespace()` guard in the Dorado parser |
+
+The terms these ADRs rely on (`modkit bedMethyl input`, `modkit count fields`, `site`, `read position`, `modified-base call`, `durable knowledge`) are defined in the root `CONTEXT.md` domain glossary.
 
 ## See also
 

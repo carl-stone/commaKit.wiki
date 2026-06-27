@@ -1,6 +1,6 @@
 # Testing
 
-commaKit uses testthat (edition 3) with behavior-contract tests over snapshot tests. The suite has approximately 637 tests across 43 files, with 76% classified as contract tests. The test-to-source ratio is approximately 1.08:1.
+commaKit uses testthat (edition 3) with behavior-contract tests over snapshot tests. The suite has roughly 780 `test_that()` blocks across 43 files (including `test-logger.R` for the logging layer), and the test source slightly exceeds the package source it exercises (about 12,300 vs 11,687 lines).
 
 ## Test framework
 
@@ -88,6 +88,16 @@ Rscript -e "testthat::test_file('tests/testthat/test-annotateSites.R')"
 
 Use the narrowest command that proves the change.
 
+## Test timing
+
+`dev/test-timing.R` runs each test file individually and reports per-file duration, writing a `test-timing-report.csv`:
+
+```bash
+Rscript dev/test-timing.R
+```
+
+The `test-timing.yaml` CI workflow runs this on every push to `main`/`master` and on all pull requests, uploads the CSV as a 30-day artifact, and prints the 10 slowest files plus total test time to the job summary. Use it to catch test files that regress in runtime.
+
 ## Known testing gaps
 
 - Plot fallback behavior (optional `patchwork` paths) needs explicit coverage
@@ -104,7 +114,9 @@ See `dev/knowledge/test-quality.md` for the full historical audit with per-file 
 |---|---|
 | `tests/testthat/helper-commaData-fixtures.R` | Shared test fixtures |
 | `tests/testthat/test-integration.R` | End-to-end pipeline test |
+| `tests/testthat/test-logger.R` | Logging and error-tracking contract tests |
 | `data-raw/create_example_data.R` | Synthetic data generation (seed 1312) |
+| `dev/test-timing.R` | Per-file test duration report |
 | `dev/knowledge/test-quality.md` | Historical test audit with classifications |
 
 ## See also

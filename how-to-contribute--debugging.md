@@ -2,6 +2,17 @@
 
 This page covers common errors, gotchas, and edge cases that trip up developers and users of commaKit. Most issues are documented behavior rather than confirmed bugs.
 
+## Turning on structured logging
+
+When a `commaData()` construction misbehaves, enable the opt-in observability layer to see per-sample progress as structured JSON:
+
+```r
+options(commaKit.log = TRUE)        # or Sys.setenv(COMMAKIT_LOG = "true")
+cd <- commaData(files, colData, caller = "modkit")
+```
+
+This prints events such as `sample_parse_started`, `sample_parse_finished`, `expected_mod_contexts_sites_dropped`, and `commaData_construct_finished`. To capture the context of a parse failure, also set `options(commaKit.error_tracking = TRUE)` and inspect `getOption("commaKit.error_tracking.events")`. See [logging and error tracking](systems--logging) for all options.
+
 ## Common gotchas
 
 ### methylKit crashes on zero-coverage sites
@@ -104,4 +115,5 @@ Rscript -e "devtools::check()"
 
 - [Testing](how-to-contribute--testing) -- test framework and conventions
 - [Tooling](how-to-contribute--tooling) -- CI and build system
+- [Logging and error tracking](systems--logging) -- structured logs and error capture
 - [Pitfalls and danger zones](background--pitfalls) -- full known issues catalog

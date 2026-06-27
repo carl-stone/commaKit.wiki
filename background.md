@@ -4,7 +4,7 @@ This section provides design context for commaKit: the architectural decisions t
 
 ## Pages in this section
 
-- [Design decisions](background--design-decisions) -- 14 architectural decision records (D-001 through D-014)
+- [Design decisions](background--design-decisions) -- 14 numbered decisions (D-001 through D-014) plus the `docs/adr/` ADR log
 - [Pitfalls and danger zones](background--pitfalls) -- known issues, gotchas, and edge cases
 
 ## See also
