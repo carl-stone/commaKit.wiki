@@ -1,31 +1,31 @@
 # Fun facts
 
-A short collection of genuinely interesting, factual details about commaKit. For the full story behind these, see the [lore](lore) page.
+A few things about commaKit that are more curiosity than reference.
 
-## The package has been renamed twice
+## Three names, one package
 
-The project has carried three names. It started as **CoMMA** ("Comparison of Microbial Methylated Adenines"), became **comma** ("Comparative Methylomics for Microbial Analysis", also described as Comparative Microbial Methylomics), and is now **commaKit** ("Comparative Microbial Methylomics Analysis Kit"). Through both renames, the exported `commaData` class and the `comma_example_data` dataset kept their original names so that existing code would keep working.
+The package has been renamed twice. It started as **CoMMA** (Comparison of Microbial Methylated Adenines), became **comma** (Comparative Methylomics for Microbial Analysis) when it broadened beyond adenine methylation, and is now **commaKit** (Comparative Microbial Methylomics Analysis Kit). Through all three names the core S4 class kept the name `commaData` and the example dataset kept the name `comma_example_data`, so user code written against the class survived every rename. The package documentation is even aliased so that `?comma` still resolves (`@aliases commaKit comma` in `R/commaKit-package.R`).
 
-## The example data is seeded with 1312
+## The lucky seed is 1312
 
-The synthetic example dataset is generated deterministically. `data-raw/create_example_data.R` fixes the random seed at 1312, so the simulated genome, samples, and methylation values are reproducible from run to run.
+The synthetic example dataset is regenerated deterministically by `data-raw/create_example_data.R` with `set.seed(1312)`. Every one of the 588 sites, six samples, and 30 ground-truth differentially methylated sites is reproducible from that one number.
 
-## There is more test code than package code
+## The example genome is fictional
 
-The test suite is larger than the package it tests: 12,621 lines of tests against 11,748 lines of R source, a ratio of roughly 1.07 to 1. It is unusual for an R package to ship with more test lines than implementation lines.
+`comma_example_data` lives on a chromosome called `chr_sim`, a 100 kb synthetic sequence with synthetic gene names (`geneA`, `geneB`, and so on). This is deliberate: because the genes are fictional, real GO/KEGG enrichment against them returns nothing, which is why the enrichment examples use a hand-written `TERM2GENE` table. See [Enrichment](features--enrichment).
 
-## The version number went down
+## The biggest file is enrichment
 
-Informal historical labels in `NEWS.md` climbed as high as 0.6.0 during Bioconductor preparation. When the Schema v2 data model became the new baseline, the version was deliberately reset downward to 0.2.0. The number 0.99.0 is reserved for the eventual Bioconductor submission.
+At 1,582 lines, `R/enrichment.R` is by far the largest source file, roughly 13% of all R code, and it has the largest test file to match (`test-enrichMethylation.R`, 1,204 lines). Most of that bulk is the offline KEGG mapping machinery built to avoid hammering the KEGG API one pathway at a time.
 
-## coverage() is deprecated on purpose
+## coverage() means two different things
 
-`coverage()` on a `commaData` object is a deprecated compatibility wrapper, and `siteCoverage()` is preferred. This is intentional: `coverage()` already has an established and different meaning in Bioconductor (`IRanges::coverage()`), so the package avoids overloading it.
+`coverage()` is an established Bioconductor generic (from IRanges) that computes genomic coverage as an Rle. commaKit originally overloaded it to return the coverage assay matrix, then thought better of it: `siteCoverage()` is now the real accessor and `coverage(commaData)` survives only as a deprecated wrapper that even rejects IRanges-style arguments like `shift` and `width`. See [Accessors and filtering](features--accessors-and-filtering).
 
-## CI is pinned to an older R
+## CI is frozen at R 4.5 on purpose
 
-Continuous integration pins R 4.5 (with Bioconductor 3.22) rather than tracking the newest release. The reason is compatibility: the S4Vectors C API breaks on R 4.6.0, so the pin keeps the build stable.
+Continuous integration is pinned to R 4.5 because the S4Vectors C API breaks under R 4.6.0 and Bioconductor had not patched it at the time. This is documented as gotcha G-002 and does not affect users, only the CI environment. See [Debugging](how-to-contribute--debugging).
 
-## One file dominates the source tree
+## No TODO backlog in the source
 
-`R/enrichment.R` is the largest source file at about 58 KB. It is larger than the next two biggest files, `R/accessors.R` (~33 KB) and `R/commaData_constructor.R` (~25 KB), combined.
+A scan of `R/` and `tests/` finds zero `TODO`, `FIXME`, or `HACK` comments. The repository even enforces this: a pre-commit hook (`readiness-debt-markers`) requires an issue link for any debt marker that is introduced. Durable notes live in the `dev/knowledge/` bundle and Linear instead of inline comments.

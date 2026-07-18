@@ -1,99 +1,86 @@
 # Data models
 
-Active contributors: Carl Stone
+Field reference for the [`commaData`](primitives--commadata) object. The
+class extends `RangedSummarizedExperiment`, so it inherits `assays()`,
+`rowRanges()`, `colData()`, and `metadata()`. This page documents what
+commaKit puts in each slot. See [commaData](primitives--commadata) for
+the class definition and validity rules, and [Assay layers](primitives--assay-layers)
+and [Result layers](primitives--result-layers) for the layer registries.
 
-## Purpose
+## Assays (site x sample matrices)
 
-This page is a structural reference for the `commaData` object: where each piece of data lives, the assay matrices and their constraints, the required per-site and per-sample columns, the validity invariants enforced by the class, the metadata keys, and the `dm_*` result columns written by differential methylation. Definitions are drawn from `R/commaData_class.R` and `R/commaData_constructor.R`. For a narrative view of the object, see [commaData](primitives--commadata).
+| Assay | Type | Required | Description |
+|---|---|---|---|
+| `methylation` | numeric | Yes | Beta values (proportion modified, 0-1). `NA` below `min_coverage`. |
+| `coverage` | integer | Yes | Read depth at each site. |
+| `mod_counts` | integer | No | Reads called as the target modification. |
+| `canonical_counts` | integer | No | Reads called canonical/unmodified. |
+| `other_mod_counts` | integer | No | Reads called as non-target modifications. For modkit, `coverage = mod_counts + canonical_counts + other_mod_counts`. |
 
-## Where each piece lives
+Raw assays are immutable. Derived layers are added under unique names via
+`.addAssayLayer()` with provenance. See
+[Assay layers](primitives--assay-layers).
 
-`commaData` extends `RangedSummarizedExperiment` (`R/commaData_class.R`). Rows are 1-bp methylation sites; columns are samples.
+## rowRanges (1-bp GRanges, one per site)
 
-| Location | Holds |
-|---|---|
-| `rowRanges()` | One 1-bp `GRanges` per site, carrying genome sizes through its `Seqinfo`. |
-| `mcols(rowRanges())` | Per-site metadata: `mod_type` and `motif`. |
-| `assays` | `methylation`, `coverage`, and the count assays `mod_counts`, `canonical_counts`, `other_mod_counts`. |
-| `colData()` | Per-sample metadata: `sample_name`, `replicate`, optional `condition`. |
-| `metadata()` | `caller`, `min_coverage`, `annotation`, `motifSites`, the assay-layer registry, and the result-layer registry. |
-| `Seqinfo` (on `rowRanges()`) | Chromosome sizes and circularity, read with `seqlengths()` / `seqinfo()`. |
+Genomic positions are stored as 1-bp `GRanges` in `rowRanges()`. The class
+validity check rejects ranges with width != 1.
 
-## Assay matrices
+| mcols field | Type | Required | Description |
+|---|---|---|---|
+| `mod_type` | factor | Yes | Chemical modification. Levels `c("4mC", "5mC", "6mA")`. |
+| `motif` | character | No | Sequence context (e.g. `GATC`, `CCWGG`). `NA` for Dorado/Megalodon. |
+| `mod_context` | - | Derived | Not stored. Computed as `paste(mod_type, motif, sep = "_")`, falling back to `mod_type`. Use `modContexts()`. |
 
-Each assay is a sites x samples matrix. `methylation` and `coverage` are always present; the count assays carry `NA` when the caller does not report them (for example Megalodon).
+`siteInfo()` returns a flat `DataFrame` combining chrom, position, strand
+from the `GRanges` with the mcols columns. `site_key` is a computed display
+label (`chrom:position:strand:mod_type:motif`), not an alignment key.
 
-| Assay | Type | Meaning |
+## colData (per-sample metadata)
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `sample_name` | character | Yes | Sample identifier. |
+| `replicate` | - | Yes | Replicate indicator. |
+| `condition` | - | No | Grouping variable for `diffMethyl()`. Functions that need it validate its presence locally. |
+
+## metadata (package-level)
+
+| Key | Type | Description |
 |---|---|---|
-| `methylation` | numeric (beta 0-1) | Proportion of reads called methylated. `NA` when coverage is below `min_coverage` or the site is absent in a sample. For modkit, `beta = mod_counts / coverage`. |
-| `coverage` | integer | Read depth at each site. |
-| `mod_counts` | integer | Reads called as the target modification, when reported by the caller. |
-| `canonical_counts` | integer | Reads called canonical or unmodified, when reported. |
-| `other_mod_counts` | integer | Reads called as non-target modifications, when reported. |
+| `caller` | character | Methylation caller: `"modkit"`, `"dorado"`, or `"megalodon"`. Read with `caller()`. |
+| `min_coverage` | integer | Coverage threshold. Read with `minCoverage()`. |
+| `annotation` | GRanges | Genomic annotation features. Read with `annotation()`. |
+| `motif_sites` | GRanges | Motif site positions. Read with `motifSites()`. |
+| `assay_provenance` | list | Assay layer registry. Read with `assayLayers()` / `assayProvenance()`. |
+| `assay_defaults` | list | Default role-to-assay mapping. |
+| `diffMethyl_results` | list | Named result layers from `diffMethyl()`. |
+| `diffMethyl_result_layers` | list | Result layer provenance. Read with `resultLayers()`. |
+| `diffMethyl_default_result` | character | Active/default result layer name. |
 
-For modkit pileup, `coverage` is the valid denominator and the count assays satisfy `mod_counts + canonical_counts + other_mod_counts <= coverage`.
+Genome sizes come from the `Seqinfo` attached to `rowRanges()`, accessible via
+`seqlengths(object)` or `genomeSizes(object)`. Never hardcode organism values
+(D-009).
 
-## Required per-site columns (mcols)
+## Result layer columns (rowData dm_* mirror)
 
-| Column | Type | Notes |
-|---|---|---|
-| `mod_type` | factor | Levels `6mA`, `5mC`, `4mC`. Enforces valid modification types at the data-structure level. |
-| `motif` | character (`NA` allowed) | Sequence context such as `GATC` or `CCWGG`. `NA` for Dorado and Megalodon callers. |
+When a `diffMethyl()` result layer is active, these bare columns are mirrored
+into `rowData()`:
 
-The `mod_context` is not stored. It is computed on demand as `paste(mod_type, motif, sep = "_")` (for example `6mA_GATC`), falling back to `mod_type` alone when motif is `NA`. The `site_key` (for example `chr1:512:+:6mA:GATC`) is a computed display label, not a stored or alignment column.
-
-## Required per-sample columns (colData)
-
-| Column | Type | Notes |
-|---|---|---|
-| `sample_name` | character | Required. Also used as row names of `colData()`. |
-| `replicate` | required | Required per-sample identifier. |
-| `condition` | optional | Used by design-aware functions such as `diffMethyl()`; validated locally where needed. |
-
-## Validity invariants
-
-`setValidity("commaData", ...)` in `R/commaData_class.R` enforces:
-
-| Invariant | Rule |
+| Column | Description |
 |---|---|
-| Required mcols | `rowRanges()` mcols must include `mod_type` and `motif`. |
-| 1-bp ranges | Every `rowRanges()` entry must have width 1. |
-| mod_type factor | `mod_type` must be a factor whose levels and values are within `6mA`, `5mC`, `4mC`. |
-| motif type | `motif` must be a character vector (`NA` allowed). |
-| Required colData | `colData()` must include `sample_name` and `replicate`. |
-| Required assays | `methylation` and `coverage` must be present. |
-| Beta range | `methylation` values must be in `[0, 1]` or `NA`. |
-| Count ranges | `coverage` and the count assays must be non-negative, integer-like, or `NA`. |
-| Count sum | Where present, `mod_counts + canonical_counts + other_mod_counts <= coverage`. |
+| `dm_delta_beta` | Effect size on the beta scale (treatment - reference). |
+| `dm_pvalue` | Raw p-value from the backend. |
+| `dm_padj` | commaKit adjusted p-value (genome-wide, D-015). |
+| `dm_methylkit_qvalue` | methylKit q-value (methylKit backend only). |
+| `dm_stat` / `dm_logFC` | Backend-specific statistics, when available. |
 
-## Metadata keys
+See [Result layers](primitives--result-layers) and
+[Differential methylation](features--differential-methylation).
 
-| Key | Holds |
-|---|---|
-| `caller` | Caller name (`modkit`, `megalodon`, `dorado`). |
-| `min_coverage` | Minimum coverage threshold used at construction. |
-| `annotation` | Genomic feature `GRanges` (possibly empty). |
-| `motifSites` | Genome-wide motif-instance `GRanges` (possibly empty). |
-| `assay_provenance` | Per-assay provenance records (type, source, role, parents, method, params, default role). |
-| `assay_defaults` | Default assay name for each role (`methylation`, `coverage`, `mod_counts`, `canonical_counts`, `other_mod_counts`). |
-| `diffMethyl_results` | Stored differential methylation result runs. |
-| `diffMethyl_result_layers` | Provenance for each named result run. |
-| `diffMethyl_default_result` | Name of the active run mirrored into row data. |
-
-## Differential methylation result columns
-
-The active result run is mirrored into `dm_*` row data columns.
-
-| Column | Meaning |
-|---|---|
-| `dm_pvalue` | Per-site p-value. |
-| `dm_padj` | Genome-wide adjusted p-value across all tested contexts. |
-| `dm_delta_beta` | Effect size on the beta scale (0-1). |
-| `dm_mean_beta_<condition>` | Mean beta per condition, one column per condition level. |
-
-## Related pages
+## Related
 
 - [commaData](primitives--commadata)
-- [Configuration](reference--configuration)
+- [Assay layers](primitives--assay-layers)
+- [Result layers](primitives--result-layers)
 - [Dependencies](reference--dependencies)
-- [Architecture](overview--architecture)

@@ -1,84 +1,167 @@
 # Visualization
 
-Active contributors: Carl Stone
+Active contributors: carl-stone
 
 ## Purpose
 
-commaKit ships eight plotting functions that turn a [commaData](primitives--commadata) object or a differential methylation results data frame into publication-style figures. Every function returns a `ggplot` object, so callers can add layers, themes, or save with `ggplot2::ggsave()`. The plots cover quality control (coverage, beta distribution, PCA), spatial views (genome track, metagene, TSS profile), and differential methylation summaries (volcano, heatmap).
+commaKit ships eight `plot_*` functions that turn a
+[`commaData`](primitives--commadata) object (or a
+[`results()`](differential-methylation/index.md) data.frame) into publication-
+ready figures for QC, spatial inspection, and differential methylation. Every
+function returns a `ggplot` object built with `ggplot2` only, so plots can be
+themed, saved, or further composed by the caller. No `ComplexHeatmap` or other
+heavy plotting dependency is used; multi-panel figures use `patchwork` when it
+is installed and degrade gracefully when it is not.
 
-## Key functions
+## Directory layout
 
-| Function | File | What it shows |
-|---|---|---|
-| `plot_coverage()` | `R/plot_coverage.R` | Histogram of per-site sequencing depth per sample, log10 x-axis, with median coverage lines. |
-| `plot_methylation_distribution()` | `R/plot_distribution.R` | Density of methylation beta values (0-1) per sample, faceted by `mod_type` when multiple types are present. |
-| `plot_pca()` | `R/plot_pca.R` | PC1 vs PC2 of per-sample methylation profiles for sample-level QC and outlier detection. |
-| `plot_genome_track()` | `R/plot_genome_track.R` | Genome browser-style per-site beta along a chromosome region, faceted by sample, with an optional feature annotation track. |
-| `plot_metagene()` | `R/plot_metagene.R` | Mean beta across normalized feature positions (TSS to TTS) per sample. |
-| `plot_tss_profile()` | `R/plot_tss_profile.R` | Individual sites at signed base-pair distance from the nearest TSS, optional loess smooth. |
-| `plot_volcano()` | `R/plot_volcano.R` | Effect size (`dm_delta_beta`) vs significance (`-log10(dm_padj)`) for differential methylation results. |
-| `plot_heatmap()` | `R/plot_heatmap.R` | Beta heatmap of the top differentially methylated sites across samples, with a sample annotation strip. |
+Each plot lives in its own file under `R/`, with shared helpers in
+`R/plot_helpers.R`:
+
+- QC: `R/plot_coverage.R`, `R/plot_distribution.R`, `R/plot_pca.R`
+- Spatial: `R/plot_genome_track.R`, `R/plot_metagene.R`, `R/plot_tss_profile.R`
+- Differential: `R/plot_volcano.R`, `R/plot_heatmap.R`
+- Shared: `R/plot_helpers.R`
+
+## Key abstractions
+
+| Function | Source | Primary input | Purpose |
+|---|---|---|---|
+| `plot_coverage()` | `R/plot_coverage.R` | `commaData` | Coverage-depth histogram per sample (log10 x-axis, median vline) |
+| `plot_methylation_distribution()` | `R/plot_distribution.R` | `commaData` | Beta density per sample, faceted by `mod_type` |
+| `plot_pca()` | `R/plot_pca.R` | `commaData` | PCA on M-values; color/shape by `sampleInfo` columns |
+| `plot_genome_track()` | `R/plot_genome_track.R` | `commaData` | Browser-style beta vs position, optional annotation rectangles |
+| `plot_metagene()` | `R/plot_metagene.R` | `commaData` + annotation | Mean beta across normalized gene bodies (TSS to TTS) |
+| `plot_tss_profile()` | `R/plot_tss_profile.R` | `commaData` + annotation | Signed per-site distance from nearest TSS |
+| `plot_volcano()` | `R/plot_volcano.R` | `results()` data.frame | Volcano of delta-beta vs `-log10(padj)` |
+| `plot_heatmap()` | `R/plot_heatmap.R` | `results()` + `commaData` | `geom_tile` heatmap of top DM sites |
 
 ## How it works
 
-### Shared conventions
+### ggplot-only design
 
-- All eight functions accept `mod_context = NULL` (along with `mod_type` and `motif`) and apply consistent site filtering through the internal `.applySiteFilters()` helper, so any plot can be scoped to a modification context such as `6mA_GATC`.
-- Modification-type colours come from a single shared palette in `R/plot_helpers.R` (`.modTypePalette()` / `.MOD_TYPE_PALETTE`: `6mA` red, `5mC` blue, `4mC` green) with a grey fallback for unknown types. `plot_genome_track()` and `plot_tss_profile()` use it for `mod_type` colouring.
-- `patchwork` is an optional dependency used to compose multi-panel figures. `plot_genome_track()` stacks the methylation and annotation tracks, and `plot_heatmap()` stacks the sample annotation strip above the heatmap; when `patchwork` is not installed both functions message and return the primary panel only.
+All eight functions construct and return a `ggplot` object; they never draw to
+a device directly. Functions that compose more than one panel
+(`plot_genome_track()` with an annotation track, `plot_heatmap()` with a sample
+annotation strip) combine panels with `patchwork::wrap_plots()` when
+`patchwork` is available, and otherwise emit a message and return the primary
+panel alone. `plot_pca()` can return the underlying scores `data.frame`
+(`return_data = TRUE`) with a `percentVar` attribute for fully custom plots.
 
-### Variance-stabilized PCA
+### mod_context / mod_type filtering
 
-`plot_pca()` does not run PCA on raw beta values. It first converts beta to M-values via `mValues()` (with `alpha = 0.5`), which are variance-stabilized and more reliable for distance-based analyses when many sites sit near 0 or 1. Sites with any `NA` M-value across samples are dropped to form a complete matrix, then `stats::prcomp()` is run with centering and without scaling. Passing `return_data = TRUE` returns the per-sample scores data frame (with `PC1`, `PC2`, `sample_name`, and `sampleInfo` columns) and a `percentVar` attribute, so callers can build custom plots.
+The six `commaData`-driven plots (`plot_coverage`,
+`plot_methylation_distribution`, `plot_pca`, `plot_genome_track`,
+`plot_metagene`, `plot_tss_profile`) accept `mod_type`, `motif`, and
+`mod_context` filter arguments and apply them through the shared
+`.applySiteFilters()` helper before extracting data. `plot_tss_profile()`
+additionally exposes `mod_context` (and `mod_type`, `sample`,
+`regulatory_element`, `none`) as choices for both `color_by` and `facet_by`,
+so a single call can split panels or hues by modification context.
+`plot_methylation_distribution()` facets by `mod_type` automatically when more
+than one modification type is present. `plot_volcano()` facets by
+`mod_context` when that column exists with more than one level.
 
-### Spatial profiles
+### Shared helpers and the mod-type palette
 
-`plot_metagene()` calls `annotateSites(keep = "metagene")` to assign each overlapping site a normalized position (0 = TSS, 1 = TTS) and averages beta within `n_bins`. `plot_tss_profile()` narrows features to 1-bp TSS points and calls `annotateSites(keep = "proximity", window = ...)` to get signed base-pair distances, then plots each individual site. It supports `color_by` (`sample`, `regulatory_element`, `mod_type`, `mod_context`, or `none`) and `facet_by` (`none`, `sample`, `mod_type`, or `mod_context`), and can overlay a per-group loess smooth.
+`R/plot_helpers.R` holds `.MOD_TYPE_PALETTE`, a fixed color map
+(`6mA` = `#e41a1c`, `5mC` = `#377eb8`, `4mC` = `#4daf4a`), exposed through
+`.modTypePalette()`, which falls back to `grey50` (with a warning) for unknown
+modification types. `plot_genome_track()` and `plot_tss_profile()` use it for
+their mod-type color scales. The helper `.simpleQcAssayLongData()` reshapes an
+assay matrix to tidy long form, drops `NA` values, and joins the optional
+`condition` column from `sampleInfo`; it is used by `plot_coverage()` and
+`plot_methylation_distribution()`.
 
-### Differential methylation views
+### Data sources per plot
 
-`plot_volcano()` works directly on a `results()` data frame, colours sites as hypermethylated, hypomethylated, or not significant, clamps `dm_padj` at `.Machine$double.xmin` to keep `-log10` finite, and facets by `mod_context` when multiple contexts are present. `plot_heatmap()` maps the top sites (ranked by `dm_padj`) back to the `commaData` object using the integer row-index row names that `results()` preserves, orders rows by `dm_delta_beta`, and renders a blue-white-red beta gradient.
+- `plot_coverage()` reads `siteCoverage(object)`.
+- `plot_methylation_distribution()` reads `methylation(object)`.
+- `plot_pca()` reads M-values via [`mValues()`](features--qc-diagnostics), keeps
+  complete-case sites, runs `stats::prcomp(center = TRUE, scale. = FALSE)`, and
+  colors/shapes points by `sampleInfo` columns (`color_by` defaults to
+  `condition`, falling back to `sample_name`).
+- `plot_genome_track()` reads `methylation(object)` and `siteInfo()` for one
+  chromosome/region and optionally overlays `annotation(object)` (or a supplied
+  `GRanges`) as rectangles.
+- `plot_metagene()` calls [`annotateSites()`](features--annotation) with
+  `keep = "metagene"` to get normalized `frac_position` (0 = TSS, 1 = TTS),
+  then bins and averages beta per sample.
+- `plot_tss_profile()` calls [`annotateSites()`](features--annotation) with
+  `keep = "proximity"` on 1-bp TSS points to get signed `rel_position`, keeps
+  the nearest TSS per site within `window`, and optionally overlays a loess
+  smooth.
+- `plot_volcano()` consumes a
+  [`results()`](differential-methylation/index.md) data.frame (requires
+  `dm_delta_beta` and `dm_padj`), classifying sites as Hypermethylated,
+  Hypomethylated, or Not significant.
+- `plot_heatmap()` consumes both a
+  [`results()`](differential-methylation/index.md) data.frame and the
+  originating `commaData`; it maps result rows back to object rows through the
+  integer row-index row names that `results()` preserves, selects the top
+  `n_sites` by ascending `dm_padj`, orders by `dm_delta_beta`, and draws a
+  `geom_tile` beta heatmap (blue-white-red diverging fill centered at 0.5).
+
+### Data-source map
 
 ```mermaid
-flowchart LR
-  CD[commaData] --> QC[QC: plot_coverage, plot_methylation_distribution, plot_pca]
-  CD --> SP[Spatial: plot_genome_track, plot_metagene, plot_tss_profile]
-  DM[results from diffMethyl] --> V[plot_volcano]
-  DM --> H[plot_heatmap]
-  CD --> H
-  SP -->|annotateSites| ANN[metagene / proximity positions]
-  QC --> G[ggplot object]
-  SP --> G
-  V --> G
-  H --> G
+graph LR
+  CD[commaData] --> COV[plot_coverage]
+  CD --> DIST[plot_methylation_distribution]
+  CD --> PCA[plot_pca]
+  CD --> TRACK[plot_genome_track]
+  CD --> META[plot_metagene]
+  CD --> TSS[plot_tss_profile]
+  MV[mValues] --> PCA
+  CD --> MV
+  ANN[annotateSites] --> META
+  ANN --> TSS
+  RES[results data.frame] --> VOLC[plot_volcano]
+  RES --> HEAT[plot_heatmap]
+  CD --> HEAT
 ```
 
 ## Integration points
 
-- QC plots depend only on assays in [commaData](primitives--commadata) and degrade gracefully when `condition` is absent (QC-only objects still plot).
-- `plot_volcano()` and `plot_heatmap()` consume the output of [Differential methylation](features--differential-methylation) via `results()`; `plot_heatmap()` relies on the row-index row-name contract preserved by `results()`.
-- `plot_genome_track()`, `plot_metagene()`, and `plot_tss_profile()` use feature annotation from [Site annotation](features--site-annotation).
-- `plot_coverage()` and `plot_pca()` complement the [Quality control](features--quality-control) diagnostics.
-- Chromosome bounds in `plot_genome_track()` come from `genomeSizes()` / `Seqinfo`; see [Design decisions](background--design-decisions) (D-009 seqinfo genome size).
+- Six plots read [`commaData`](primitives--commadata) assays directly;
+  `plot_volcano()` and `plot_heatmap()` consume
+  [`results()`](differential-methylation/index.md), and `plot_heatmap()` also
+  needs the source `commaData`.
+- `plot_metagene()` and `plot_tss_profile()` depend on
+  [`annotateSites()`](features--annotation) and a populated `annotation(object)`.
+- `plot_pca()` depends on [`mValues()`](features--qc-diagnostics).
+- The mod-type palette in `R/plot_helpers.R` is the single source of truth for
+  modification-type colors across plots.
+- Genome coordinates and sizes come from `siteInfo()` / `genomeSizes(object)`,
+  never hardcoded (design D-009).
+- A worked QC-and-plotting walkthrough is in
+  [Getting started](overview--getting-started).
 
 ## Entry points for modification
 
-- Change modification-type colours in `R/plot_helpers.R` (`.MOD_TYPE_PALETTE`).
-- Adjust shared site filtering behavior in `.applySiteFilters()` (used by every plot).
-- Add new `color_by`/`facet_by` options or smoothing behavior in `R/plot_tss_profile.R`.
-- Change the volcano significance categories or the heatmap colour scale in `R/plot_volcano.R` and `R/plot_heatmap.R`.
-- Multi-panel composition is centralized on `patchwork::wrap_plots()` in `R/plot_genome_track.R` and `R/plot_heatmap.R`.
+- To recolor modifications everywhere, edit `.MOD_TYPE_PALETTE` in
+  `R/plot_helpers.R`; do not hardcode colors in individual plot files.
+- To add a new QC plot, follow the `.applySiteFilters()` +
+  `.simpleQcAssayLongData()` pattern used by `plot_coverage()` and
+  `plot_methylation_distribution()`.
+- To add a new grouping or facet dimension to the spatial plots, extend the
+  `color_by` / `facet_by` `match.arg` sets in `R/plot_tss_profile.R`.
+- To change significance coloring or thresholds, edit the `sig_colors` map and
+  category logic in `R/plot_volcano.R`.
+- Preserve the integer row-index row-name contract in `R/plot_heatmap.R`
+  (`.validateHeatmapResultRowIndices()`); do not replace result row names with
+  display site keys.
 
 ## Key source files
 
-| File | Role |
+| Path | Contents |
 |---|---|
-| `R/plot_coverage.R` | Coverage depth histogram. |
-| `R/plot_distribution.R` | Methylation beta density plot. |
-| `R/plot_pca.R` | M-value PCA, with `return_data` support. |
-| `R/plot_genome_track.R` | Genome browser-style track with optional annotation panel. |
-| `R/plot_metagene.R` | Normalized metagene profile. |
-| `R/plot_tss_profile.R` | Signed TSS-distance profile with optional smooth, plus colour-lighten/darken helpers. |
-| `R/plot_volcano.R` | Differential methylation volcano plot. |
-| `R/plot_heatmap.R` | Top differential sites heatmap with annotation strip. |
-| `R/plot_helpers.R` | Shared modification-type colour palette. |
+| `R/plot_coverage.R` | `plot_coverage()` |
+| `R/plot_distribution.R` | `plot_methylation_distribution()` |
+| `R/plot_pca.R` | `plot_pca()` |
+| `R/plot_genome_track.R` | `plot_genome_track()` |
+| `R/plot_metagene.R` | `plot_metagene()` |
+| `R/plot_tss_profile.R` | `plot_tss_profile()` |
+| `R/plot_volcano.R` | `plot_volcano()` |
+| `R/plot_heatmap.R` | `plot_heatmap()`, `.validateHeatmapResultRowIndices()` |
+| `R/plot_helpers.R` | `.MOD_TYPE_PALETTE`, `.modTypePalette()`, `.simpleQcAssayLongData()` |

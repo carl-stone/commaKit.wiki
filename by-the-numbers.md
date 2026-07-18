@@ -1,64 +1,120 @@
 # By the numbers
 
-Data collected on 2026-06-27.
+Data collected on 2026-07-18.
 
-This page records the measurable size and shape of the commaKit codebase at version 0.2.0. The figures come from the package source tree, the `DESCRIPTION` file, and the `NAMESPACE` file.
+A quantitative snapshot of the commaKit codebase. The full git history (362 commits reaching back to June 2022) is available, so this refresh includes activity and churn metrics alongside the version history in [Lore](lore).
 
 ## Size
 
-commaKit is a mid-sized R package whose test code is slightly larger than its source code.
-
-| Metric | Count |
-|---|---|
-| R source files (`R/`) | 38 |
-| R source lines | 11,748 |
-| Test files (`tests/testthat/`) | 45 |
-| Test lines | 12,621 |
-| Vignettes (`.Rmd`) | 4 |
-| Generated help pages (`man/*.Rd`) | 70 |
-| Exported symbols (`NAMESPACE`) | 49 |
-
-The line counts for source and test code sit close together, with the test suite slightly ahead.
-
-```mermaid
-xychart-beta horizontal
-    title "Lines of code: source vs tests"
-    x-axis ["R source", "Tests"]
-    y-axis "Lines" 0 --> 13000
-    bar [11748, 12621]
-```
-
-## Test-to-code ratio
-
-The test suite contains 12,621 lines against 11,748 lines of source, a ratio of about 1.07 to 1. Having more test lines than implementation lines is unusual for an R package and reflects a deliberate, heavy investment in testing. The project's own roadmap frames test quality as the current priority, so the high ratio is consistent with stated intent rather than incidental.
-
-## Complexity
-
-A small number of files account for a large share of the source. The sizes below are on-disk byte sizes read from `R/`.
-
-| File | Approx. size | Role |
-|---|---|---|
-| `R/enrichment.R` | ~58 KB | GO/KEGG enrichment analysis |
-| `R/accessors.R` | ~33 KB | S4 accessors for `commaData` |
-| `R/commaData_constructor.R` | ~25 KB | object construction and parsing entry point |
-| `R/plot_tss_profile.R` | ~22 KB | TSS profile plotting |
-| `R/diffMethyl.R` | ~21 KB | differential methylation testing |
-| `R/annotateSites.R` | ~18 KB | site annotation via `findOverlaps()` |
-| `R/logger.R` | ~16 KB | logging utilities |
-
-`R/enrichment.R` is by some margin the largest file, larger than the next two files combined.
-
-## Dependencies
-
-commaKit keeps a small required footprint and pushes optional functionality into suggested packages.
+commaKit is an R package. Source, tests, and documentation dominate the tree.
 
 | Category | Count |
 |---|---|
-| `Imports` (required) | 12 |
-| `Suggests` (optional) | 20 |
+| R source files (`R/*.R`) | 37 |
+| R source lines | 11,899 |
+| Test files (`tests/testthat/test-*.R`) | 43 |
+| Test lines (all of `tests/testthat/`) | 13,723 |
+| Generated Rd docs (`man/*.Rd`) | 68 |
+| Vignettes (`vignettes/*.Rmd`) | 4 |
+| Exported symbols (`NAMESPACE`) | 49 |
+| CI workflows (`.github/workflows/`) | 13 |
 
-The required imports are BiocGenerics, GenomicRanges, GenomeInfoDb, IRanges, S4Vectors, SummarizedExperiment, zoo, ggplot2, grDevices, methods, stats, and utils. Optional backends and tooling (for example methylKit, limma, clusterProfiler, KEGGREST, Rsamtools, and the vignette toolchain) live in `Suggests` so that the core package stays light.
+The test-to-source ratio is roughly 1.15 lines of test per line of R source (13,723 / 11,899), reflecting the project's emphasis on behavioral contracts.
 
-## A note on commit history
+```mermaid
+xychart-beta horizontal
+    title "Lines of code by area"
+    x-axis ["R source", "Tests"]
+    y-axis "Lines" 0 --> 15000
+    bar [11899, 13723]
+```
 
-The local checkout is a squashed single-commit snapshot, so per-week commit activity and contributor-level history are not derivable here and are not reported. The meaningful timeline is the version history, which is recorded in `NEWS.md` and narrated on the [lore](lore) page.
+## Activity
+
+The repository was seeded in June 2022, went quiet through 2023-2025, and saw its sustained development burst in 2026 when the agent-driven Symphony workflow ramped up. Nearly all current source dates from the 2026 push.
+
+| Month | Commits |
+|---|---|
+| 2022-06 | 34 |
+| 2022-07 | 2 |
+| 2022-12 | 9 |
+| 2023-02 | 1 |
+| 2026-03 | 98 |
+| 2026-04 | 43 |
+| 2026-05 | 93 |
+| 2026-06 | 57 |
+| 2026-07 | 25 |
+
+```mermaid
+xychart-beta horizontal
+    title "Commits per month (active 2026 period)"
+    x-axis ["2026-03", "2026-04", "2026-05", "2026-06", "2026-07"]
+    y-axis "Commits" 0 --> 100
+    bar [98, 43, 93, 57, 25]
+```
+
+### Churn hotspots (last 90 days)
+
+The most frequently changed files cluster around the core object, its accessors, and differential methylation, which is where behavioral contracts were being hardened.
+
+| File | Changes |
+|---|---|
+| `R/accessors.R` | 23 |
+| `tests/testthat/test-diffMethyl.R` | 22 |
+| `tests/testthat/test-commaData.R` | 22 |
+| `R/commaData_constructor.R` | 22 |
+| `tests/testthat/test-accessors.R` | 19 |
+| `R/commaData_class.R` | 19 |
+| `R/diffMethyl.R` | 18 |
+| `tests/testthat/test-mValues.R` | 15 |
+
+## Largest source files
+
+The largest files concentrate the most behavior: enrichment, accessors, the constructor, and the two most flexible plots.
+
+| File | Lines |
+|---|---|
+| `R/enrichment.R` | 1,582 |
+| `R/accessors.R` | 940 |
+| `R/logger.R` | 638 |
+| `R/commaData_constructor.R` | 627 |
+| `R/plot_tss_profile.R` | 565 |
+| `R/diffMethyl.R` | 524 |
+| `R/annotateSites.R` | 456 |
+| `R/parse_dorado.R` | 448 |
+| `R/result_layers.R` | 414 |
+
+`R/enrichment.R` is the single largest file at roughly 13% of all R source. See [Enrichment](features--enrichment) for what drives that size.
+
+## Largest test files
+
+Test volume tracks the analytical complexity of each subsystem.
+
+| File | Lines |
+|---|---|
+| `tests/testthat/test-enrichMethylation.R` | 1,204 |
+| `tests/testthat/test-diffMethyl.R` | 937 |
+| `tests/testthat/test-commaData.R` | 771 |
+| `tests/testthat/test-buildKEGGTermGene.R` | 770 |
+| `tests/testthat/test-annotateSites.R` | 767 |
+
+## Language and dependency footprint
+
+- Primary language: R (>= 4.3.0), Bioconductor style. CI is pinned to R 4.5.
+- Declared `Imports`: 12 packages (`BiocGenerics`, `GenomicRanges`, `GenomeInfoDb`, `IRanges`, `S4Vectors`, `SummarizedExperiment`, `zoo`, `ggplot2`, `grDevices`, `methods`, `stats`, `utils`).
+- Declared `Suggests`: 20+ optional packages for backends, parsers, enrichment, and vignettes. See [Dependencies](reference--dependencies).
+
+## Bot-attributed commits
+
+18 of 362 commits (5.0%) carry a `Co-authored-by: ...[bot]` trailer. This is a lower bound on AI-assisted work: the project's `AGENTS.md` and knowledge bundle document heavy AI-agent involvement (commaBot / Symphony workers), and much of that work lands under human-authored commits without a bot trailer. The countable trailer share therefore understates the true amount of AI-assisted development.
+
+## Example dataset
+
+The bundled synthetic dataset (`data/comma_example_data.rda`, generated by `data-raw/create_example_data.R` with seed `1312`):
+
+| Metric | Value |
+|---|---|
+| Sites | 588 (393 6mA/GATC, 195 5mC/CCWGG) |
+| Samples | 6 (3 control, 3 treatment) |
+| Genome | 1 chromosome, 100 kb |
+| Ground-truth differential sites | 30 of 393 6mA sites |

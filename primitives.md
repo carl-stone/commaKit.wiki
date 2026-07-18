@@ -1,36 +1,71 @@
 # Primitives
 
-Active contributors: Carl Stone
+Active contributors: carl-stone
 
 ## Purpose
 
-This section documents the foundational domain objects that every commaKit function reads or returns. commaKit is built around a single S4 container, `commaData`, that holds bacterial DNA methylation data from Oxford Nanopore callers. The other primitives describe how matrices, analysis runs, and site identity are layered onto and derived from that container.
+This lens documents the foundational domain objects that every commaKit workflow is built on. These primitives define the shared data contract: the central `commaData` object, the named additive assay layers it stores, and the named differential-methylation result layers attached to it. Understanding these objects is a prerequisite for reading any feature-level documentation, because parsers, analyses, accessors, and plots all accept and return a `commaData` object.
 
-## The four foundational objects
+## Directory layout
 
-| Object | What it is | Page |
+The primitives are implemented in a small set of R source files under `R/`:
+
+| File | Responsibility |
+|---|---|
+| `R/commaData_class.R` | S4 class definition, validity rules, `show()` method |
+| `R/commaData_constructor.R` | Builds a valid `commaData` from parsed caller output |
+| `R/accessors.R` | Accessors and derived views (`siteInfo`, `methylation`, `siteCoverage`, `modContexts`, etc.) |
+| `R/assay_layers.R` | Named additive assay-layer registry and provenance |
+| `R/result_layers.R` | Named differential-methylation result-layer registry and the `dm_*` mirror |
+
+## Key abstractions
+
+| Abstraction | Where defined | Summary |
 |---|---|---|
-| commaData | The central S4 class extending `RangedSummarizedExperiment`. Holds genomic sites, assay matrices, per-sample metadata, and registries. | [commaData](primitives--commadata) |
-| Assay layers | Named `SummarizedExperiment` assays with a provenance registry. Raw evidence layers stay immutable; derived layers are added under unique names. | [Assay layers](primitives--assay-layers) |
-| Result layers | Named differential methylation runs stored in `metadata()`, with the active run mirrored into `dm_*` row data columns. | [Result layers](primitives--result-layers) |
-| Sites and mod_context | The conceptual model of a 1-bp site, its `mod_type` and `motif`, the computed `mod_context`, and the display-only `site_key`. | [Sites and mod_context](primitives--sites-and-mod-context) |
+| `commaData` S4 class | `R/commaData_class.R` | Extends `RangedSummarizedExperiment`; rows are 1-bp methylation sites, columns are samples |
+| Assay layers | `R/assay_layers.R` | Named matrices (`methylation`, `coverage`, counts, plus derived layers) with per-layer provenance |
+| Result layers | `R/result_layers.R` | Named `diffMethyl` result runs stored in metadata, with the active run mirrored to `dm_*` columns |
 
-## How they relate
+## Sub-pages
 
-`commaData` is the root container. Its assay slot is governed by the assay-layer registry, and its `metadata()` holds the result-layer registry. The rows of the container are sites, whose identity (`mod_type`, `motif`, and the derived `mod_context`) is described conceptually under sites and mod_context. Assay layers describe the columns of evidence per site; result layers describe per-site statistics produced by analysis.
+- [commaData](primitives--commadata): the S4 class, its slots, validity rules, and derived fields.
+- [Assay layers](primitives--assay-layers): the additive named-assay registry and provenance.
+- [Result layers](primitives--result-layers): named differential-methylation results and the compatibility mirror.
+
+## How it works
 
 ```mermaid
 graph TD
-    CD[commaData] --> Sites[Sites and mod_context]
-    CD --> AL[Assay layers]
-    CD --> RL[Result layers]
-    AL -.derived from.-> CD
-    RL -.written by diffMethyl.-> CD
+  A[commaData object] --> B[rowRanges: 1-bp GRanges sites]
+  A --> C[colData: samples]
+  A --> D[assays: named matrices]
+  A --> E[metadata]
+  D --> F[Assay layers registry]
+  E --> F
+  E --> G[Result layers registry]
+  G --> H[dm_* mirror in rowData]
 ```
 
-## Related pages
+## Integration points
 
-- [Architecture](overview--architecture)
-- [Data models](reference--data-models)
-- [Differential methylation](features--differential-methylation)
-- [Design decisions](background--design-decisions)
+- [System architecture and data flow](overview--architecture) shows where these primitives sit in the overall pipeline.
+- [Parsing caller output and constructing commaData](features--data-import) covers how the constructor populates these objects.
+- [diffMethyl testing and result layers](features--differential-methylation) covers how result layers are produced.
+- [Accessors and filterSites](features--accessors-and-filtering) covers retrieval and subsetting.
+- [Assay and metadata field reference](reference--data-models) is the field-level reference.
+
+## Entry points for modification
+
+- To change the data contract (required assays, required columns, value invariants), start in `R/commaData_class.R`.
+- To change how objects are assembled from caller output, start in `R/commaData_constructor.R`.
+- To add a derived assay or a new result run type, start in `R/assay_layers.R` or `R/result_layers.R` respectively.
+
+## Key source files
+
+| File | Role |
+|---|---|
+| `R/commaData_class.R` | Class, validity, `show()` |
+| `R/commaData_constructor.R` | Constructor |
+| `R/accessors.R` | Accessors and derived views |
+| `R/assay_layers.R` | Assay-layer registry |
+| `R/result_layers.R` | Result-layer registry |

@@ -1,53 +1,96 @@
-# Pitfalls and danger zones
+# Pitfalls
 
-Active contributors: Carl Stone
-
-This page collects the bugs, gotchas, edge cases, and known limitations recorded in `dev/knowledge/known-issues.md`. Read it before debugging surprising behavior or before changing a function that touches one of the areas below. The knowledge file remains the source of truth and is updated when an issue is reproduced or resolved.
-
-## Confirmed bugs
-
-None confirmed at this time. All current known issues are potential, documented behavior, or edge cases.
-
-## Verified-safe potential bugs
-
-These are masking traps that have been checked and found absent. They are kept as conventions so future contributors do not reintroduce them.
-
-| ID | Trap | Status |
-|---|---|---|
-| P-001 | `diag(x)` with a scalar `x` builds an `x` by `x` identity matrix instead of a 1x1 matrix, a silent bug. | Verified safe (2026-05-30). No `diag()` usage in the codebase. |
-| P-002 | `rename()` without a prefix may call `S4Vectors::rename()` with different semantics than `dplyr::rename()`. | Verified safe (2026-05-30). All `rename()` calls use the `dplyr::` prefix. |
+Known gotchas, edge cases, and verified-safe conventions distilled from
+`dev/knowledge/known-issues.md`. These are documented behavior that trips up
+users or contributors. For troubleshooting steps, see
+[Debugging](how-to-contribute--debugging).
 
 ## Known gotchas
 
-Documented behavior that can surprise users or developers.
+### G-001: methylKit crashes on zero-coverage sites
 
-- **G-001: methylKit and zero-coverage sites.** `methylKit::calculateDiffMeth()` crashes when a site has zero coverage in all samples after filtering. commaKit wraps this, filters such sites, and assigns `p = 1` (consistent with the null hypothesis), so those sites get `padj = 1` rather than `NA`. A regression test lives in `test-diffMethyl.R`.
-- **G-002: CI pinned to R 4.5.** The S4Vectors C API breaks on R 4.6.0 and Bioconductor has not patched it yet. This affects developers (CI must run R 4.5), not users.
-- **G-003: `org.EcK12.eg.db` needs `::` syntax.** Examples cannot use `library(org.EcK12.eg.db)` and must use `org.EcK12.eg.db::org.EcK12.eg.db`, because R CMD check does not attach suggested packages during example evaluation.
-- **G-004: Non-ASCII characters cause check notes.** Characters like the multiplication sign in documentation trigger encoding notes, so they are replaced with ASCII equivalents (for example `x`). Cosmetic only.
-- **G-005: `mod_type` parameter type (resolved/stale).** Older docs noted that some functions took a vector and others a single string. The main filtering surfaces now document `mod_type` as a character vector or `NULL` through shared site-filter helpers. `parse_megalodon()` stays a parser-specific exception because legacy Megalodon input cannot infer the modification type. Do not copy the old inconsistency into new docs.
-- **G-006: `\donttest{}` versus `\dontrun{}` trap.** CI runs `--run-donttest`, so `\donttest{}` examples execute. Four examples (`commaData()`, `loadAnnotation()`, `findMotifSites()`) referenced files not in the package and crashed R CMD check; they were changed to `\dontrun{}`. Use `\dontrun{}` for examples that need user-provided files.
-- **G-007: `gene_role` uses match-arg.** The default is `gene_role = c("target", "regulator", "both")` with `match.arg()`. This is a valid R idiom but differs from the more common single-value default.
+`methylKit::calculateDiffMeth()` crashes when a site has zero coverage in all
+samples after filtering. commaKit wraps this: `.runMethylKit()` drops
+zero-total-coverage sites and assigns `p = NA`. Such sites get `padj = 1` or
+`NA` instead of crashing. See
+[Statistical backends](features--differential-methylation--backends).
 
-## Edge cases
+### G-002: CI pinned to R 4.5
 
-These are tested but worth knowing when interpreting results.
+S4Vectors C API breaks in R 4.6.0 and Bioconductor had not patched it at the
+time. CI is pinned to R 4.5. No user impact; developers must use R 4.5 for CI
+parity.
 
-| ID | Situation | Behavior |
-|---|---|---|
-| E-001 | Zero-variance sites in `diffMethyl()` (identical methylation across all samples). | Get `padj = 1` or `NA` depending on backend. Tested. |
-| E-002 | Perfect separation (one group all 0, the other all 1). | Handled by the methylKit wrapper. Tested. |
-| E-003 | Single-condition sites (the other condition is all `NA`). | Handled with edge case tests. |
-| E-004 | Circular chromosome wrap in `slidingWindow()` when `circular = TRUE`. | Positions near boundaries wrap around. Verified with known-value tests; high confidence for bacterial-genome use. |
+### G-003: org.EcK12.eg.db requires `::` syntax in examples
 
-## Known limitations and missing tests
+`library(org.EcK12.eg.db)` does not work in roxygen examples because R CMD
+check does not attach suggested packages during example evaluation. Use
+`org.EcK12.eg.db::org.EcK12.eg.db` instead.
 
-- **M-001: Full-pipeline integration (now covered).** `tests/testthat/test-integration.R` exercises `commaData()` through `annotateSites()`, `diffMethyl()`, `results()`, `filterResults()`, and `enrichMethylation()`. Real biological data remain out of scope for the synthetic fixture.
-- **M-002: Real-data parser fixtures (partially covered).** The modkit parser now uses an explicit tab delimiter, computes beta from authoritative count fields (`Nmod / Nvalid_cov`), and drops zero-valid-coverage rows. Tests cover blank-field rejection, space-separated file rejection, count-based beta, zero-coverage drops, and Dorado CIGAR/MM/ML edge cases. Remaining gaps: no real production modkit or Dorado files beyond the synthetic fixture, no exotic chromosome-name coverage at the parser level, no very large file performance tests, and Megalodon edge cases beyond basic valid/invalid input.
-- **M-003: Performance at scale (untested).** There are no memory or runtime tests with 50K+ sites, so scaling to real bacterial genomes is unverified.
+### G-004: Non-ASCII characters cause R CMD check notes
 
-## Related pages
+Characters like the multiplication sign in documentation cause encoding notes.
+Replace with ASCII equivalents.
+
+### G-006: donttest examples that reference external files
+
+`\donttest{}` is not safe for examples that need external files because CI
+runs `--run-donttest`. Use `\dontrun{}` for examples requiring user-provided
+files, external databases, internet, or heavy data.
+
+### G-007: gene_role default uses match-arg pattern
+
+The `gene_role` default is `c("target", "regulator", "both")` with
+`match.arg()`, which defaults to the first element (`"target"`). This is
+standard R idiom but slightly unusual compared to an explicit
+`default = "target"`.
+
+## Resolved or stale
+
+### G-005: mod_type parameter type varied by function (resolved)
+
+Older docs recorded that some functions accepted a character vector while
+others accepted only a single string. The main exported filtering surfaces now
+document `mod_type` as a character vector or `NULL`, routed through shared
+site-filter helpers. `parse_megalodon()` remains a parser-specific exception
+because legacy Megalodon input cannot infer the modification type.
+
+## Verified-safe conventions
+
+Two historical R traps are verified absent and should stay that way:
+
+### P-001: diag() scalar trap (verified safe)
+
+`diag(x)` with scalar `x` creates an x-by-x identity matrix instead of a 1x1
+matrix. Verified: no `diag()` usage in `R/*.R`. Documented as a convention
+gotcha for future contributors.
+
+### P-002: S4Vectors::rename() vs dplyr::rename() masking (verified safe)
+
+All `rename()` calls use the explicit `dplyr::rename()` prefix to avoid
+calling `S4Vectors::rename()`, which has different semantics. Verified safe.
+
+## Edge cases (tested but worth knowing)
+
+| Case | Behavior |
+|---|---|
+| Zero-variance sites in `diffMethyl()` | `padj = 1` or `NA` depending on backend |
+| Perfect separation (one group all 0, other all 1) | Handled by methylKit wrapper |
+| Single-condition sites (only one condition has data) | `NA` results, tested |
+| Circular chromosome wrap in `slidingWindow()` | Positions wrap when `circular = TRUE`, known-value tests exist |
+
+## Missing test coverage
+
+- **Real-world parser edge cases** (M-002): No tests with real production
+  modkit or Dorado files beyond the bundled synthetic fixture. No large-file
+  performance tests.
+- **Performance at scale** (M-003): No tests for memory/runtime with 50K+
+  sites. The package may not scale to real bacterial genomes without testing.
+- **End-to-end integration** (M-001): Covered by `test-integration.R`, but
+  real biological data remain out of scope for the synthetic fixture.
+
+## Related
 
 - [Design decisions](background--design-decisions)
-- [Patterns and conventions](how-to-contribute--patterns-and-conventions)
-- [Differential methylation](features--differential-methylation)
+- [Debugging](how-to-contribute--debugging)
+- [Testing](how-to-contribute--testing)

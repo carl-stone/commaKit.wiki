@@ -1,59 +1,96 @@
 # Tooling
 
-This page lists the build, check, formatting, and automation tooling for commaKit. For the release and pkgdown side, see [deployment](deployment).
+commaKit is a standard R/Bioconductor package built with `devtools` and
+roxygen2. The toolchain handles formatting, linting, doc generation,
+readiness checks, and CI.
 
-## Build and check toolchain
+## Build and validation commands
 
-| Tool | Role |
-|---|---|
-| `devtools` | Run tests, regenerate docs, and run `R CMD check` (`devtools::test()`, `devtools::document()`, `devtools::check()`). |
-| `roxygen2` 8.0.0 | Generate `man/*.Rd` and `NAMESPACE` from roxygen comments. Never hand-edit generated `man/*.Rd`. |
-| `styler` | Apply the tidyverse style guide (2-space indentation, 80-character line width). Run `Rscript -e "styler::style_pkg()"` before committing. |
-| `lintr` | Lint R sources against the `.lintr` config (2-space indent, 80-char width; `renv`, `man`, and `docs` excluded). |
-| `BiocCheck` | Enforce Bioconductor package conventions on top of `R CMD check`. |
+```bash
+Rscript -e "devtools::test()"                                        # tests
+Rscript -e "devtools::test(filter = 'diffMethyl')"                   # filtered
+Rscript -e "testthat::test_file('tests/testthat/test-annotateSites.R')"  # one file
+Rscript dev/test-timing.R                                            # per-file timing
+Rscript -e "devtools::document()"                                    # regenerate man/*.Rd
+Rscript -e "styler::style_pkg()"                                     # format
+Rscript -e "devtools::check(build_args = c('--no-build-vignettes'))" # fast check
+Rscript -e "devtools::check()"                                       # full check
+```
 
-## Reproducible dependencies with renv
+Run `styler::style_pkg()` before committing. CI enforces the tidyverse style
+guide with 2-space indentation and 80-character line width. Escalate from
+targeted tests to `devtools::document()` (for roxygen edits) to full
+`devtools::check()` (for API, dependency, or metadata changes).
 
-The project uses `renv` for reproducible dependencies. `renv.lock` records the exact package versions, and CI restores from it. Keep CI aligned with the R version and dependency expectations documented in `dev/README.md` and `renv.lock`. The `.lintr` config excludes the `renv` library directory.
+## Formatting and linting
+
+- **styler** formats R source to the tidyverse style. Run
+  `styler::style_pkg()` before every commit.
+- **lintr** lints via `.lintr` at the repo root. The config sets
+  2-space indentation, an 80-character line width, and accepts
+  `snake_case`, `camelCase`, `dotted.case`, and `symbols` object names, plus
+  the internal `^\.[A-Za-z]...` prefix pattern.
 
 ## Pre-commit hooks
 
-`.pre-commit-config.yaml` installs `pre-commit` and `pre-push` hooks backed by `dev/precommit.R`:
+The repo ships a tracked pre-commit config at `.pre-commit-config.yaml` and a
+dispatch script at `dev/precommit.R`. Install the hooks locally:
 
-| Hook | Stage | Action |
+```bash
+git config core.hooksPath dev/hooks
+```
+
+The hooks run on `pre-commit` and `pre-push`:
+
+| Hook | Stage | What it checks |
 |---|---|---|
-| `r-style` | pre-commit | `Rscript dev/precommit.R style` runs `styler` in dry "fail" mode on changed R files. |
-| `r-lint` | pre-commit | `Rscript dev/precommit.R lint` runs `lintr` on changed R files (or the whole package if `.lintr` changed). |
-| `readiness-large-files` | pre-commit | Blocks oversized repository files. |
-| `readiness-debt-markers` | pre-commit | Requires issue links for debt markers. |
-| `readiness-agents-links` | pre-commit | Validates `AGENTS.md` local links. |
-| `readiness-code-quality` | pre-commit | Enforces repository code-quality budgets. |
-| `r-tests` | pre-push | `Rscript dev/precommit.R test` runs `devtools::test()` before a push. |
+| `r-style` | pre-commit | Styler formatting on staged R/Rmd files |
+| `r-lint` | pre-commit | lintr on staged R/Rmd files |
+| `roxygen-generated-docs` | pre-commit | `man/*.Rd` is current with `R/*.R` roxygen |
+| `rmarkdown-rendered` | pre-commit | `README.md` is current with `README.Rmd` |
+| `readiness-large-files` | pre-commit | Blocks oversized files |
+| `readiness-debt-markers` | pre-commit | TODO/FIXME/HACK require an issue link |
+| `readiness-agents-links` | pre-commit | `AGENTS.md` local links are valid |
+| `readiness-code-quality` | pre-commit | Enforces code-quality budgets |
+| `r-tests` | pre-push | Runs `devtools::test()` before push |
+| `r-test-timing` | pre-push | Runs `dev/test-timing.R` for per-file test duration before push |
 
-The readiness hooks are driven by `inst/scripts/readiness-checks.R`. The minimum `pre-commit` version is 3.2.0.
+The `pre-push` stage runs both `r-tests` and `r-test-timing`, so a push
+exercises the full suite and records per-file timing. Do not bypass the
+`pre-push` hook.
 
-## Matching CI locally
+## CI workflows
 
-CI pins R 4.5 (Bioconductor 3.22) because R 4.6.0 breaks S4Vectors (see [debugging](how-to-contribute--debugging)). Use the devcontainer or `dev/run-r-4.5.sh` to run against the same R version CI uses, so check results match before you push.
-
-## GitHub Actions workflows
-
-The workflows in `.github/workflows/` are:
+Thirteen workflows live in `.github/workflows/`:
 
 | Workflow | Purpose |
 |---|---|
-| `R-CMD-check.yaml` | Runs `R CMD check` and a `BiocCheck` job. |
-| `style.yaml` | Enforces `styler`/`lintr` formatting. |
-| `test-coverage.yaml` | Measures test coverage. |
-| `test-stability.yaml` | Checks test stability across runs. |
-| `test-timing.yaml` | Runs per-file timing and uploads a timing artifact. |
-| `build-performance.yaml` | Tracks build and performance metrics. |
-| `pkgdown.yaml` | Builds the pkgdown documentation site. |
-| `render-rmarkdown.yaml` | Renders R Markdown sources such as `README.Rmd`. |
-| `release-drafter.yaml` | Drafts release notes from merged PRs. |
-| `agent-readiness.yaml` | Runs the agent-readiness checks. |
-| `repository-hygiene.yaml` | Enforces repository hygiene guardrails. |
-| `security-review.yaml` | Runs the security review. |
-| `droid-wiki-refresh.yml` | Refreshes the droid wiki. |
+| `R-CMD-check.yaml` | Full `R CMD check` on R 4.5 across OSes |
+| `test-coverage.yaml` | Test coverage report |
+| `test-stability.yaml` | Repeated runs to catch flaky tests |
+| `test-timing.yaml` | Per-file test duration, uploaded as artifact |
+| `build-performance.yaml` | Build and install timing |
+| `lintr.yaml` | Lint on CI |
+| `style.yaml` | Styler formatting check |
+| `render-rmarkdown.yaml` | Render README and vignettes |
+| `pkgdown.yaml` | Build and deploy the docs site |
+| `release-drafter.yaml` | Auto-draft GitHub release notes |
+| `repository-hygiene.yaml` | AGENTS.md links, file sizes, debt markers |
+| `security-review.yaml` | Security review of dependencies |
+| `droid-wiki-refresh.yml` | Refresh this wiki on schedule |
 
-Do not weaken a check to make a PR pass. If a check is too broad or flaky, document the reason and narrow it deliberately. For workflow edits, parse or lint the YAML locally and use `gh workflow list` or `gh run list` where possible. See [development workflow](how-to-contribute--development-workflow) for how these checks fit the PR cycle.
+CI is pinned to R 4.5 because the S4Vectors C API breaks under R 4.6.0
+(gotcha G-002). See [Debugging](how-to-contribute--debugging).
+
+## Roxygen and generated docs
+
+`Config/roxygen2/version` is 8.0.0 with `Roxygen: list(markdown = TRUE)`.
+Generated files (`man/*.Rd`, `NAMESPACE`, `README.md`) must travel with their
+sources in the same commit. Never hand-edit `man/*.Rd`; run
+`devtools::document()` after roxygen changes.
+
+## Related
+
+- [Patterns and conventions](how-to-contribute--patterns-and-conventions)
+- [Development workflow](how-to-contribute--development-workflow)
+- [Testing](how-to-contribute--testing)

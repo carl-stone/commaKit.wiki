@@ -1,66 +1,64 @@
 # Dependencies
 
-Active contributors: Carl Stone
+commaKit declares hard dependencies in `Imports` and optional capabilities in `Suggests`. The split keeps the install footprint small: a user who only imports modkit data and runs the default analysis does not need limma, methylKit, or the annotation/enrichment databases. Optional packages are required only when the corresponding code path is used.
 
-## Purpose
+## Imports (required)
 
-This page lists the package dependencies declared in `DESCRIPTION` and the role each plays. `Imports` are required at install and load time; `Suggests` are optional and gate specific code paths that degrade gracefully when the package is absent.
-
-## Platform
-
-| Item | Value |
+| Package | Used for |
 |---|---|
-| R | `>= 4.3.0` (`Depends`) |
-| CI | R 4.5 / Bioconductor 3.22 |
-| biocViews | Sequencing, Epigenetics, Coverage, DifferentialMethylation, GenomeAnnotation, DataImport, Visualization |
-| License | MIT + file LICENSE |
+| `BiocGenerics` | `annotation()`, `start()`, `strand()` generics |
+| `GenomicRanges` | `GRanges`, `findOverlaps()`, `mcols()`, overlap-based site alignment |
+| `GenomeInfoDb` | `Seqinfo`, `seqinfo()`, `seqlengths()`, genome sizes |
+| `IRanges` | `CharacterList`, `IntegerList`, `NumericList`, `IRanges`, `coverage()` |
+| `S4Vectors` | `DataFrame`, `metadata()`, `queryHits`/`subjectHits`, `splitAsList` |
+| `SummarizedExperiment` | `RangedSummarizedExperiment` base class, `assay()`, `rowData()`, `rowRanges()` |
+| `zoo` | `rollapply()` in `slidingWindow()` |
+| `ggplot2` | All eight `plot_*` functions |
+| `grDevices` | Color utilities (`col2rgb`, `hcl`, `rgb`) |
+| `methods` | S4 class machinery (`setClass`, `setValidity`, `setMethod`, `new`) |
+| `stats` | `glm()`, `prcomp()`, `p.adjust()`, `aggregate()`, `loess()`, `model.matrix()` |
+| `utils` | `read.table()` in parsers |
 
-## Imports
+R >= 4.3.0 is required. CI is pinned to R 4.5.
 
-| Package | Role |
+## Suggests (optional)
+
+| Package | Used for |
 |---|---|
-| `BiocGenerics` | Provides generics such as `annotation()`, `start()`, `strand()` that commaKit defines methods for. |
-| `GenomicRanges` | `GRanges` site ranges, `findOverlaps()` alignment, mcols handling. |
-| `GenomeInfoDb` | `Seqinfo`, `seqlengths()`, `seqnames()`, genome size handling. |
-| `IRanges` | `IRanges` ranges plus `CharacterList` / `IntegerList` / `NumericList` list-columns for annotation. |
-| `S4Vectors` | `DataFrame`, `metadata()`, hit accessors (`queryHits`, `subjectHits`). |
-| `SummarizedExperiment` | Base class for `commaData`; assay, rowRanges, and colData accessors. |
-| `zoo` | `rollapply()` for sliding-window summaries. |
-| `ggplot2` | Plotting layer for all `plot_*` functions. |
-| `grDevices` | Color utilities (`col2rgb`, `hcl`, `rgb`) for plot helpers. |
-| `methods` | S4 machinery (`setClass`, `setGeneric`, `setMethod`, `validObject`). |
-| `stats` | Modeling and statistics (`glm`, `quasibinomial`, `model.matrix`, `loess`, `pt`). |
-| `utils` | `read.table`, URL helpers, version lookup. |
+| `methylKit` | `diffMethyl(method = "methylkit")` backend |
+| `limma` | `diffMethyl(method = "limma")` and `"quasi_f"` backends (`lmFit`, `eBayes`, `squeezeVar`) |
+| `clusterProfiler` | `enrichMethylation()` GO/KEGG ORA and GSEA |
+| `KEGGREST` | `buildKEGGGeneIDMap()` and `buildKEGGTermGene()` offline KEGG mapping |
+| `org.EcK12.eg.db` | GO analysis example for *E. coli* K-12 |
+| `AnnotationDbi` | OrgDb key mapping for enrichment |
+| `Rsamtools` | Dorado BAM parsing (`.parseDorado()`) |
+| `BSgenome` | Genome sequence input for `findMotifSites()` |
+| `Biostrings` | `DNAStringSet` genome input |
+| `rtracklayer` | `loadAnnotation()` GFF3/BED import |
+| `patchwork` | Multi-panel plot composition (graceful degradation when absent) |
+| `DelayedArray` | DelayedArray assay behavior |
+| `curl` | Sentry error forwarding (optional, in `R/logger.R`) |
+| `scales` | Plot axis formatting |
+| `tibble` | Tibble coercion in helpers |
+| `testthat` (>= 3.0.0) | Test framework (edition 3) |
+| `BiocStyle` | Vignette styling |
+| `knitr` | Vignette builder |
+| `rmarkdown` | Vignette rendering |
+| `lintr` | Static analysis (CI and pre-commit) |
 
-## Suggests
+## Tools and dev dependencies
 
-Each suggested package enables a specific optional path. Functions check availability with `requireNamespace()` and error or fall back when it is missing.
+- `styler` - code formatting (tidyverse style, 2-space indent, 80-char width).
+- `devtools` - `test()`, `document()`, `check()`, `install_github()`.
+- `renv` - pinned local library (`renv.lock`).
+- `pre-commit` (>= 3.2.0) - local hooks wrapping `dev/precommit.R` and `inst/scripts/readiness-checks.R`.
 
-| Package | Enables |
-|---|---|
-| `methylKit` | methylKit backend for `diffMethyl()`. |
-| `limma` | limma backend for `diffMethyl()`. |
-| `clusterProfiler` | Enrichment analysis in `enrichMethylation()`. |
-| `KEGGREST` | KEGG term/gene lookups (`buildKEGGTermGene`, `buildKEGGGeneIDMap`). |
-| `AnnotationDbi` | Gene/identifier mapping for enrichment. |
-| `org.EcK12.eg.db` | E. coli K-12 annotation database used in enrichment examples. |
-| `Rsamtools` | Reading Dorado BAM input. |
-| `rtracklayer` | Importing GFF3/BED annotation files. |
-| `BSgenome` | Genome sequence source for motif and genome handling. |
-| `Biostrings` | DNA sequence handling and motif matching. |
-| `patchwork` | Composing multi-panel plots. |
-| `curl` | Sending captured error events to Sentry. |
-| `DelayedArray` | Support for delayed/large assay matrices. |
-| `scales` | Axis and legend scaling helpers for plots. |
-| `tibble` | Tibble-friendly outputs. |
-| `BiocStyle` | Bioconductor vignette styling. |
-| `knitr` | Vignette engine (`VignetteBuilder`). |
-| `rmarkdown` | Rendering R Markdown vignettes. |
-| `testthat` (>= 3.0.0) | Unit testing (edition 3). |
-| `lintr` | Static linting. |
+## No tidyverse
 
-## Related pages
+commaKit deliberately does not depend on `tidyverse`. The [patterns](how-to-contribute--patterns-and-conventions) prefer base R, Bioconductor APIs, or explicit narrow dependencies. Where `dplyr` is used for a specific verb, it is called with an explicit namespace (`dplyr::rename()`, `dplyr::count()`) to avoid masking.
 
-- [Architecture](overview--architecture)
-- [Configuration](reference--configuration)
-- [Data models](reference--data-models)
+## Related
+
+- [Getting started](overview--getting-started) - install instructions.
+- [Tooling](how-to-contribute--tooling) - build, lint, and CI tooling.
+- [DESCRIPTION](https://github.com/carl-stone/commaKit/blob/main/DESCRIPTION) - the canonical dependency list.

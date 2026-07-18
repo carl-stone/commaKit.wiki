@@ -1,58 +1,67 @@
 # commaKit
 
-commaKit (Comparative Microbial Methylomics Analysis Kit) is an R/Bioconductor package for genome-wide analysis of bacterial DNA methylation from Oxford Nanopore sequencing data. It reads output from the modkit, Dorado, and Megalodon callers, holds 6mA, 5mC, and 4mC modifications together in one container, and covers the full workflow from raw files through quality control, site annotation, differential methylation testing, enrichment analysis, and publication-quality plots.
+commaKit (Comparative Microbial Methylomics Analysis Kit) is an R/Bioconductor-style package for comparative analysis of bacterial DNA methylation from Oxford Nanopore sequencing data. It reads per-sample methylation evidence, builds a single `commaData` object, and supports quality control, annotation, differential methylation testing, region summaries, enrichment, export, and visualization for 6mA, 5mC, and 4mC methylation in monoploid microbial genomes.
 
 ## What the package does
 
-A methylation experiment in commaKit starts with per-sample caller output and ends with annotated, statistically tested, plotted results. Everything flows through one S4 object, `commaData`, which extends Bioconductor's `RangedSummarizedExperiment`. Rows are 1-bp genomic sites, columns are samples, and methylation beta values, read coverage, and per-base-call counts live in named assay matrices.
+Nanopore methylation callers report rich modified-base evidence, but downstream analysis usually leaves users to reconcile caller-specific formats, coverage filters, genome coordinates, methylation contexts, sample metadata, and statistics by hand. commaKit provides one R-native container and a coherent workflow:
 
-The package is deliberately **modification-type agnostic**: there are no special cases for 6mA versus 5mC. Every analysis function accepts a `mod_type` (or `mod_context`) argument, and the default behavior runs each modification context independently so biologically distinct signals (for example 6mA at GATC versus 6mA at ACCACC) never get pooled.
+- import modkit pileup, Dorado BAM, or Megalodon output into a single `commaData` object;
+- keep raw methylation and count evidence together with genomic ranges and sample metadata;
+- analyze methylation by modification context, such as `6mA_GATC` or `5mC_CCWGG`;
+- test for differential methylation with methylKit, limma, or a native quasi-binomial backend;
+- annotate methylation sites to genes or other genomic features;
+- summarize sites over regions and export BED-compatible tracks;
+- visualize coverage, beta distributions, PCA, genome tracks, metagene/TSS profiles, volcano plots, and heatmaps.
+
+The package targets bacterial and archaeal genomes, where methylation is often motif-associated, strand-aware, and close to fully methylated or unmethylated at individual sites.
 
 ## Who uses it
 
-The audience is researchers studying bacterial epigenetics who have Oxford Nanopore reads basecalled with modification tags. A typical user has three control replicates and three treatment replicates, wants to know which sites change methylation between conditions, and wants the answer expressed in interpretable methylation percentages with genome-wide multiple-testing correction.
+Microbial epigenetics researchers analyzing genome-wide methylation across conditions, typically comparing control vs treatment groups of Nanopore samples. commaKit is under active development and is not yet on Bioconductor; it installs from GitHub.
 
-## The workflow at a glance
+## The central object
 
-```mermaid
-graph LR
-    Files[modkit / Dorado / Megalodon files] -->|commaData| CD[commaData object]
-    CD -->|methylomeSummary, plot_*| QC[Quality control]
-    CD -->|annotateSites| Ann[Annotated sites]
-    Ann -->|diffMethyl| DM[Differential methylation]
-    DM -->|results, filterResults| Res[Result table]
-    Res -->|enrichMethylation| Enr[GO / KEGG enrichment]
-    Res -->|plot_volcano, plot_heatmap| Viz[Plots]
+Everything flows through `commaData`, an S4 class that extends `RangedSummarizedExperiment` (`R/commaData_class.R`):
+
+- rows are 1-bp genomic methylation sites stored in `rowRanges()`;
+- columns are samples stored in `colData()`;
+- assays store methylation beta values, coverage, and count evidence;
+- site metadata carries `mod_type` and `motif`, and `mod_context` is derived on demand.
+
 ```
-
-| Step | Function(s) | Wiki page |
-|---|---|---|
-| Load data | `commaData()` | [Data import](features--data-import) |
-| Quality control | `methylomeSummary()`, `coverageDepth()`, `plot_pca()` | [Quality control](features--quality-control) |
-| Annotate sites | `annotateSites()`, `loadAnnotation()` | [Site annotation](features--site-annotation) |
-| Differential methylation | `diffMethyl()`, `results()`, `filterResults()` | [Differential methylation](features--differential-methylation) |
-| Enrichment | `enrichMethylation()`, KEGG builders | [Enrichment analysis](features--enrichment-analysis) |
-| Visualization | eight `plot_*()` functions | [Visualization](features--visualization) |
-| Regional / export | `slidingWindow()`, `summarizeRegions()`, `writeBED()` | [Regional analysis and export](features--regional-analysis-and-export) |
+class: commaData
+sites: 588 | samples: 6
+mod types: 5mC, 6mA
+motifs: CCWGG, GATC
+mod contexts: 5mC_CCWGG, 6mA_GATC
+conditions: control, treatment
+genome: 1 chromosome (100,000 bp total)
+annotation: 5 features
+motif sites: none
+caller: modkit
+min_coverage: 5
+```
 
 ## Quick links
 
-- New to the codebase? Read the [architecture overview](overview--architecture) and [getting started](overview--getting-started).
-- Want the vocabulary? See the [glossary](overview--glossary).
-- Curious about the central object? See [commaData](primitives--commadata).
-- Want to contribute? Start at [how to contribute](how-to-contribute).
-- Why is it built this way? See [design decisions](background--design-decisions).
+- [Architecture](overview--architecture) — data model and end-to-end flow.
+- [Getting started](overview--getting-started) — install, example data, first analysis.
+- [Glossary](overview--glossary) — project-specific vocabulary.
+- [The commaData object](primitives--commadata) — the S4 class in detail.
+- [Data import](features--data-import) — parsing caller output.
+- [Differential methylation](features--differential-methylation) — the core analysis.
+- [How to contribute](how-to-contribute) — development workflow and validation.
 
 ## Project facts
 
 | Field | Value |
 |---|---|
 | Package | `commaKit` |
-| Version | `0.2.0` |
-| Language | R (>= 4.3.0), Bioconductor style, CI pinned to R 4.5 / Bioconductor 3.22 |
+| Version | `0.2.0` (development baseline) |
+| Language | R (>= 4.3.0), Bioconductor style, CI pinned to R 4.5 |
 | License | MIT |
-| Repository | [carl-stone/commaKit](https://github.com/carl-stone/commaKit) |
-| Core object | `commaData`, an S4 class extending `RangedSummarizedExperiment` |
-| Maintainer | Carl Stone |
-
-commaKit was previously developed under the names CoMMA and comma. See [lore](lore) for the full history.
+| GitHub | [carl-stone/commaKit](https://github.com/carl-stone/commaKit) |
+| Primary input | modkit pileup bedMethyl |
+| Distribution | GitHub only; not yet on Bioconductor |
+| Previous names | comma, CoMMA |

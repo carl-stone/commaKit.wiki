@@ -1,75 +1,85 @@
 # Assay layers
 
-Active contributors: Carl Stone
+Active contributors: carl-stone
 
 ## Purpose
 
-Assay layers are the named matrices stored in a `commaData` object. commaKit treats the `SummarizedExperiment` assay slot as a layered store: raw evidence matrices remain present and immutable through package APIs, while transformations are added as explicitly named derived layers with recorded provenance. This mirrors the layered-assay behavior used by DESeq2 and single-cell workflows and is the subject of design decision D-013. See [Design decisions](background--design-decisions).
+commaData stores its numeric matrices as named assay layers. This page documents the assay-layer registry: how `assayLayers()` summarizes the layers, how provenance is recorded and read with `assayProvenance()`, and how derived layers are added additively with `.addAssayLayer()`. The design follows decision D-013: raw evidence layers are immutable under package APIs, and transformations are stored as new, explicitly named derived layers rather than overwriting raw data.
 
-## Key abstractions and accessors
+## Directory layout
 
-| Name | What it is | Source |
+| File | Responsibility |
+|---|---|
+| `R/assay_layers.R` | `assayLayers()`, layer records, `.addAssayLayer()`, default-role resolution |
+| `R/accessors.R` | `assayProvenance()` accessor and per-assay accessors |
+| `R/commaData_constructor.R` | Seeds `assay_provenance` and `assay_defaults` at construction |
+
+## Key abstractions
+
+| Abstraction | Where defined | Summary |
 |---|---|---|
-| Raw layers | `methylation`, `coverage`, `mod_counts`, `canonical_counts`, `other_mod_counts`; canonical input evidence, not mutated in place by package APIs | `R/assay_layers.R` |
-| Derived layers | Transformations stored under unique assay names with provenance and parent assays | `R/assay_layers.R` |
-| `metadata()$assay_provenance` | Per-assay registry of type, source, role, parent assays, method, params, timestamp, and version | `R/assay_layers.R` |
-| `metadata()$assay_defaults` | Role-to-assay map naming which layer is the default for each role | `R/assay_layers.R` |
-| `assayLayers()` | Public tabular registry view | `R/assay_layers.R` |
-| `assayProvenance()` | Raw provenance list accessor | `R/accessors.R` |
-| `.addAssayLayer()` | Internal function that adds a derived layer and records provenance | `R/assay_layers.R` |
+| `assayLayers(object)` | `R/assay_layers.R` | Returns a `DataFrame` registry: one row per assay |
+| `assayProvenance(object)` | `R/accessors.R` | Returns the raw `metadata(object)$assay_provenance` list |
+| `.addAssayLayer()` | `R/assay_layers.R` | Internal: adds a named derived assay matrix with provenance |
+| Layer record | `R/assay_layers.R` (`.makeAssayLayerRecord`) | Fields: `type`, `source`, `role`, `parent_assays`, `method`, `params`, `default_for`, `timestamp`, `package_version` |
+| Default roles | `R/assay_layers.R` (`.assayLayerDefaults`) | Maps a role (e.g. `methylation`) to the assay that serves it |
 
 ## How it works
 
-### The registry
-
-`assayLayers()` builds its table from three sources: `assayNames(object)`, `metadata(object)$assay_provenance`, and `metadata(object)$assay_defaults`. For each assay it normalizes a record and returns a `DataFrame` with columns `assay`, `role`, `type`, `source`, `is_default`, `default_for`, `parent_assays`, `method`, `timestamp`, and `package_version`. Layers without an explicit provenance record fall back to default roles and types defined in `R/assay_layers.R` (for example `methylation` has role `methylation` and type `filtered_beta`; the count assays have type `observed_counts`).
-
-`assayProvenance()` (in `R/accessors.R`) returns the raw `metadata(object)$assay_provenance` list, or an empty list for legacy objects.
-
-### Adding derived layers
-
-New layers are added with the internal `.addAssayLayer()`. It validates the layer name, requires a matrix matching the object dimensions, refuses to overwrite an existing assay unless `overwrite = TRUE`, checks that any declared `parent_assays` already exist, writes the matrix into the assay slot, records a provenance entry, optionally marks the layer as the default for one or more roles, and re-validates the object.
+The registry is derived, not stored as a single table. `assayLayers()` combines three sources: `assayNames(object)`, `metadata(object)$assay_provenance`, and `metadata(object)$assay_defaults`.
 
 ```mermaid
-graph TD
-    Raw["Raw layers (immutable):<br/>methylation, coverage, mod_counts,<br/>canonical_counts, other_mod_counts"]
-    Add[".addAssayLayer()"]
-    Derived["Named derived layer + provenance record"]
-    Reg["metadata: assay_provenance + assay_defaults"]
-    View["assayLayers() / assayProvenance()"]
-    Raw --> Add
-    Add --> Derived
-    Add --> Reg
-    Derived --> View
-    Reg --> View
+graph LR
+  AN[assayNames] --> REG[assayLayers DataFrame]
+  PROV[metadata: assay_provenance] --> REG
+  DEF[metadata: assay_defaults] --> REG
+  REG --> COLS[assay, role, type, source,\nis_default, default_for,\nparent_assays, method,\ntimestamp, package_version]
 ```
 
-### Layer policy
+### assayLayers() output
 
-The v1 policy is intentionally minimal: raw evidence assays are canonical input, transformations are stored as named derived layers rather than replacing raw assays, and filtering returns a subset `commaData` with every layer subset to the same rows and samples (no hidden lazy views).
+`assayLayers(object)` returns a `DataFrame` with one row per assay and columns `assay`, `role`, `type`, `source`, `is_default`, `default_for` (a `CharacterList`), `parent_assays` (a `CharacterList`), `method`, `timestamp`, and `package_version`. Missing provenance for a known raw assay is filled from the default role/type/source tables in `R/assay_layers.R`.
+
+### Roles and defaults
+
+Each layer has a `role` (its semantic slot, such as `methylation`, `coverage`, `mod_counts`, `canonical_counts`, `other_mod_counts`, or `derived`). `metadata(object)$assay_defaults` maps a role to the assay currently serving it, so a derived layer can become the default for a role without removing the raw layer. `.assayLayerDefaults()` resolves the effective default map, falling back to the raw assays present in the object.
+
+### Constructor-seeded provenance
+
+The constructor (`R/commaData_constructor.R`) writes `assay_defaults` and `assay_provenance` for the five raw assays. The provenance `source` and `type` depend on the caller: modkit yields `observed_counts` from `observed_modkit_pileup`; Megalodon marks count assays `unavailable`; Dorado marks `mod_counts`/`canonical_counts` observed from a probability threshold but `other_mod_counts` unavailable.
+
+### Adding a derived layer
+
+`.addAssayLayer()` is the internal path for additive layers. It:
+
+- validates the new assay name against `^[A-Za-z][A-Za-z0-9_.:-]*$`;
+- requires `value` to be a matrix with the same dimensions as the object;
+- refuses to overwrite an existing assay unless `overwrite = TRUE`;
+- requires every entry in `parent_assays` to already exist;
+- writes the matrix with `assay(object, name) <- value`;
+- records a provenance entry in `metadata(object)$assay_provenance[[name]]`;
+- optionally sets the layer as the default for one or more roles via `make_default`/`default_for`;
+- revalidates with `validObject(object)`.
+
+This preserves D-013: raw layers remain present and unmodified by package APIs, and derived transformations are named, provenance-tracked additions.
 
 ## Integration points
 
-- The constructor records initial assay provenance, surfaced by `assayProvenance()`.
-- Derived-layer producers call `.addAssayLayer()` so their output is registered and discoverable through `assayLayers()`.
-- The raw count assays back the `modCounts()`, `canonicalCounts()`, and `otherModCounts()` accessors on `commaData`. See [commaData](primitives--commadata).
+- Per-assay accessors (`methylation`, `siteCoverage`, `modCounts`, `canonicalCounts`, `otherModCounts`) are documented in [Accessors and filterSites](features--accessors-and-filtering).
+- Assay field semantics and NA rules are in [Assay and metadata field reference](reference--data-models).
+- How raw assays are first populated is in [Parsing caller output and constructing commaData](features--data-import).
+- The object that holds these layers is described in [commaData](primitives--commadata).
 
 ## Entry points for modification
 
-- Add a new derived layer type: call `.addAssayLayer()` with an appropriate `type`, `source`, `role`, and `parent_assays`.
-- Change default roles or types for raw layers: edit the `.ASSAY_LAYER_DEFAULT_ROLES` / `.ASSAY_LAYER_DEFAULT_TYPES` maps in `R/assay_layers.R`.
-- Change the registry columns: edit the `assayLayers()` method in `R/assay_layers.R`.
+- To change the registry columns or default-role resolution, edit `assayLayers()` and `.assayLayerDefaults()` in `R/assay_layers.R`.
+- To change how derived layers are validated or recorded, edit `.addAssayLayer()` and `.makeAssayLayerRecord()` in `R/assay_layers.R`.
+- To change the default provenance seeded at construction, edit the `assay_provenance` block in `R/commaData_constructor.R`.
 
 ## Key source files
 
 | File | Role |
 |---|---|
-| `R/assay_layers.R` | Registry, defaults, `assayLayers()`, `.addAssayLayer()` |
-| `R/accessors.R` | `assayProvenance()` and the raw-count accessors |
-
-## Related pages
-
-- [commaData](primitives--commadata)
-- [Architecture](overview--architecture)
-- [Data models](reference--data-models)
-- [Design decisions](background--design-decisions)
+| `R/assay_layers.R` | Registry, records, `.addAssayLayer()` |
+| `R/accessors.R` | `assayProvenance()` and per-assay accessors |
+| `R/commaData_constructor.R` | Seeds default provenance and defaults |

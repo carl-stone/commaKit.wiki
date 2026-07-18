@@ -26,37 +26,36 @@
 
 ---
 
-### [Features](features)
-  - [Data import](features--data-import)
-  - [Quality control](features--quality-control)
-  - [Site annotation](features--site-annotation)
-  - [Differential methylation](features--differential-methylation)
-  - [Enrichment analysis](features--enrichment-analysis)
-  - [Visualization](features--visualization)
-  - [Regional analysis and export](features--regional-analysis-and-export)
-
----
-
 ### [Primitives](primitives)
   - [commaData](primitives--commadata)
   - [Assay layers](primitives--assay-layers)
   - [Result layers](primitives--result-layers)
-  - [Sites and mod_context](primitives--sites-and-mod-context)
 
 ---
 
-[Deployment](deployment)
+### [Features](features)
+  - [Data import](features--data-import)
+    - [modkit parser](features--data-import--modkit)
+    - [Dorado parser](features--data-import--dorado)
+    - [Megalodon parser](features--data-import--megalodon)
+  - [Accessors and filtering](features--accessors-and-filtering)
+  - [Annotation](features--annotation)
+  - [Differential methylation](features--differential-methylation)
+    - [Statistical backends](features--differential-methylation--backends)
+  - [Enrichment](features--enrichment)
+  - [QC and diagnostics](features--qc-diagnostics)
+  - [Regional analysis and export](features--regional-analysis)
+  - [Visualization](features--visualization)
 
 ---
 
 ### [Background](background)
   - [Design decisions](background--design-decisions)
-  - [Pitfalls and danger zones](background--pitfalls)
-  - [Migration context](background--migration-context)
+  - [Pitfalls](background--pitfalls)
 
 ---
 
 ### [Reference](reference)
-  - [Configuration](reference--configuration)
   - [Data models](reference--data-models)
   - [Dependencies](reference--dependencies)
+  - [Configuration](reference--configuration)

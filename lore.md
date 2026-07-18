@@ -1,72 +1,65 @@
 # Lore
 
-This page narrates how commaKit reached its current state. The timeline is drawn from `NEWS.md`, which preserves both the current version history and the historical pre-reset changelog. Each era below is anchored to a date or version. Where the reasoning behind a change is not documented, the text flags it as an inference rather than a fact.
-
-For the data-model migration that underlies the current baseline, see [migration context](background--migration-context). For where the package sits today, see the [overview](overview).
+The story of how commaKit evolved. Git history reaches back to the first commit on 2022-06-13, went largely dormant through 2023-2025, and saw its main development burst between March and July 2026 (see the activity trend in [By the numbers](by-the-numbers)). Because the pre-reset versions predate the current package identity, this timeline still leans on `NEWS.md`, the `dev/knowledge/` bundle, and design-decision records for the version narrative. `NEWS.md` labels the pre-reset versions explicitly as informal historical labels; they mark logical phases, not precisely dated calendar releases.
 
 ## Eras
 
-### CoMMA: the initial release (v0.1.0)
+### The CoMMA era (v0.1.0)
 
-The package began as **CoMMA**, short for "Comparison of Microbial Methylated Adenines." This first release was narrow in scope: three exported functions (`annotateMethylSites()`, `annotateTSS()`, and `methylRollingMedian()`) and nine bundled `.rda` datasets specific to *E. coli* K-12 MG1655. The early focus was adenine methylation in one organism, which the name reflects.
+The project began as **CoMMA** (Comparison of Microbial Methylated Adenines), a narrowly scoped package focused on adenine (6mA) methylation. It exported three functions (`annotateMethylSites()`, `annotateTSS()`, `methylRollingMedian()`) and shipped nine *E. coli* K-12 MG1655-specific `.rda` datasets. The code relied on nested for-loops and hardcoded genome sizes.
 
-### Rename to comma (v0.2.0, historical label)
+### The comma rename and the SummarizedExperiment turn (v0.2.0 historical)
 
-The package was renamed to **comma** ("Comparative Methylomics for Microbial Analysis"), broadening the scope from adenine methylation alone to all modification types (6mA, 5mC, 4mC). This era introduced the foundations that still define the package:
+The package was renamed **comma** (Comparative Methylomics for Microbial Analysis) to reflect a broader scope: all modification types (6mA, 5mC, 4mC), not just adenine. This era introduced the `commaData` S4 class extending `SummarizedExperiment`, the `commaData()` constructor, the modkit and Megalodon parsers, `findMotifSites()`, `loadAnnotation()`, and the first accessors. The nine organism-specific datasets were removed in favor of a single synthetic `comma_example_data`. The minimum R version rose to 4.1.0 and `biocViews` was added for eventual Bioconductor submission.
 
-- the `commaData` S4 class, then extending `SummarizedExperiment`;
-- the `commaData()` constructor;
-- the modkit and Megalodon parsers, plus a Dorado parser stub that returned a clear "not yet implemented" error;
-- supporting functions `findMotifSites()`, `loadAnnotation()`, and a set of accessors.
+### The vectorized-analysis rewrite (v0.3.0 historical)
 
-The nine MG1655-specific datasets were removed because they were tied to one organism, and a synthetic `comma_example_data` object took their place. The minimum R version moved to 4.1.0 and `biocViews` were added in anticipation of Bioconductor.
+A cluster of rewrites replaced the loop-based, hardcoded functions with vectorized, genome-agnostic equivalents. `annotateSites()` replaced three separate annotation functions with a single `findOverlaps()`-based function and the list-column model. `slidingWindow()` replaced the rolling-median/mean functions and always read genome size from `genome(object)`. `methylomeSummary()`, `coverageDepth()`, `varianceByDepth()`, and a rewritten `writeBED()` arrived. Root-level clutter and a historical analysis script were cleaned out.
 
-### Vectorized analysis (v0.3.0, historical label)
+### Differential methylation and the Dorado parser (v0.4.0 historical)
 
-This era replaced the early looped analysis code with vectorized, `commaData`-aware functions. `annotateSites()` superseded the three earlier annotators and used `GenomicRanges::findOverlaps()` instead of nested loops. `slidingWindow()` replaced `methylRollingMedian()` and `methylRollingMean()` and read genome size from the object rather than a hardcoded value. New summary and coverage functions (`methylomeSummary()`, `coverageDepth()`, `varianceByDepth()`) arrived, and `writeBED()` was rewritten to remove hardcoded developer paths. The legacy functions were removed outright. `GenomeInfoDb` was promoted to an explicit import.
+`diffMethyl()`, `results()`, and `filterResults()` established the core statistical workflow, with a base-R beta-binomial GLM backend and an optional methylKit backend. The Dorado BAM parser (MM/ML tags, CIGAR decoding) replaced its earlier stub. `methylKit` joined `Suggests`.
 
-### Differential methylation and full Dorado support (v0.4.0 and v0.5.0, historical labels)
+### Visualization and vignettes (v0.5.0 historical)
 
-The differential-methylation core landed in the v0.4.0 era: `diffMethyl()` with a base-R quasibinomial backend and an optional methylKit backend, plus `results()` and `filterResults()` for extracting and filtering the output. The Dorado stub became a full BAM parser that reads MM/ML modification tags. The v0.5.0 era added the visualization layer (the eight `plot_*()` functions) and the first two vignettes required for Bioconductor.
+Seven plotting functions landed (`plot_methylation_distribution`, `plot_genome_track`, `plot_metagene`, `plot_volcano`, `plot_heatmap`, `plot_pca`, `plot_coverage`), all ggplot-based. Two Bioconductor-oriented vignettes and package-level documentation were added.
 
-### Bioconductor preparation (v0.6.0, historical label)
+### Bioconductor preparation (v0.6.0 historical)
 
-This era focused on submission readiness: `mValues()` for variance-stabilized M-values, M-value-based PCA in `plot_pca()`, and full roxygen2 documentation with examples throughout. The version was bumped to 0.6.0 specifically for Bioconductor submission preparation.
+`mValues()` introduced the variance-stabilized M-value transform, and `plot_pca()` began using it internally. The version was bumped for Bioconductor submission preparation, with full roxygen documentation and a clean `R CMD check`.
 
-### Schema v2 and the commaKit rename (v0.2.0, current baseline)
+### The Schema v2 reset and commaKit rename (v0.2.0 current, ~mid 2026)
 
-The current baseline is a deliberate reset. The Schema v2 data model restructured the central object: genomic positions moved into `rowRanges()`, the class migrated from `SummarizedExperiment` to `RangedSummarizedExperiment`, `mod_context` became a value derived on demand from `mod_type` and `motif` rather than a stored column, and caller and minimum-coverage metadata moved into `metadata()`. Alongside the data model came `expected_mod_contexts` filtering at construction time, per-`mod_context` looping in `diffMethyl()`, named result layers, layered assays, and the `filterSites()` and `siteCoverage()` accessors. The package namespace was renamed from `comma` to `commaKit` ("Comparative Microbial Methylomics Analysis Kit"). The roadmap records Schema v2 as merged to `main` on 2026-05-21.
-
-The version number was reset at this point: the informal historical labels had reached 0.6.0, and the Schema v2 baseline was deliberately renumbered to 0.2.0. The roadmap's versioning policy reserves 0.99.0 for the actual Bioconductor submission, which appears to be why the maintainer chose to renumber downward rather than continue from 0.6.0, though the exact rationale is not spelled out.
+The current baseline is a deliberate reset. The data model migrated from `SummarizedExperiment` to `RangedSummarizedExperiment` (D-007, PR #100): genomic positions moved into `rowRanges()` as 1-bp `GRanges`, `mod_type`/`motif` became row-range metadata, and `mod_context` became a derived-on-demand value (D-011, issue #95). Alignment moved to `findOverlaps()` with no row-name keys (D-012, PRs #117 and #105). Layered assays (D-013) and named differential-methylation result layers (D-014) were added, along with the backend-independent `dm_padj` contract (D-015). The technical package identity changed from `comma` to `commaKit` (Comparative Microbial Methylomics Analysis Kit), moving to `carl-stone/commaKit`, while the `commaData` class and `comma_example_data` dataset kept their names for API continuity. The design-decision and knowledge cards for this era carry timestamps from 2026-06-15 to 2026-07-05.
 
 ## Longest-standing concepts
 
-- **The `commaData` object.** Introduced in the comma era and still the single container through which every analysis flows. Its internals changed substantially at Schema v2, but the class name and its role have persisted.
-- **The synthetic example dataset.** `comma_example_data` replaced the organism-specific `.rda` files and remains the canonical fixture for vignettes and tests. It is generated deterministically with seed 1312 in `data-raw/create_example_data.R`. Both the class and the dataset kept their original `comma`-era names through the commaKit rename, for API continuity.
+- **The `commaData` object** has been the center of gravity since the comma rename, surviving the migration from `SummarizedExperiment` to `RangedSummarizedExperiment` while keeping its class name.
+- **`comma_example_data`** (synthetic, deterministic) has been the example and test fixture since the organism-specific datasets were removed, and kept its name through the commaKit rename.
+- **Modification-type-agnostic design** (D-008) has been a guiding principle since the CoMMA-to-comma broadening.
 
-## Deprecated and removed features
+## Deprecated and replaced features
 
-| Old | Replacement | Status |
-|---|---|---|
-| `annotateMethylSites()`, `annotateTSS()`, `annotateTTS()` | `annotateSites()` | removed |
-| `methylRollingMedian()`, `methylRollingMean()` | `slidingWindow()` | removed |
-| `calculateMethylSiteDepth()`, `varByCoverage()` | `coverageDepth()`, `varianceByDepth()` | removed (were unexported) |
-| `coverage(commaData)` | `siteCoverage()` | deprecated compatibility wrapper |
-| `subset.commaData()` | `filterSites()` | deprecated compatibility wrapper |
-| `ComplexHeatmap`, `ggrepel` suggests | `ggplot2` (with optional `patchwork`) | removed from `Suggests` |
-
-The two surviving wrappers (`coverage()` and `subset.commaData()`) were kept as deprecated shims because their preferred replacements were introduced for naming-conflict reasons rather than to break existing scripts outright.
+| Feature | Introduced | Replaced by | Notes |
+|---|---|---|---|
+| `annotateMethylSites()`, `annotateTSS()`, `annotateTTS()` | CoMMA / comma | `annotateSites()` (v0.3.0) | Removed nested for-loops. |
+| `methylRollingMedian()`, `methylRollingMean()` | CoMMA / comma | `slidingWindow()` (v0.3.0) | Removed hardcoded genome size. |
+| `calculateMethylSiteDepth()`, `varByCoverage()` | comma | `coverageDepth()`, `varianceByDepth()` (v0.3.0) | Never exported. |
+| 9 MG1655-specific `.rda` datasets | CoMMA | `comma_example_data` (v0.2.0 historical) | Organism-specific, not reusable. |
+| `subset.commaData()` | comma | `filterSites()` (current) | Kept as deprecated compatibility. |
+| `coverage(commaData)` | comma | `siteCoverage()` (current) | Kept as deprecated compatibility. |
+| `SummarizedExperiment` base class | comma | `RangedSummarizedExperiment` (Schema v2) | Objects created before the reset should be recreated. |
 
 ## Major rewrites
 
-The Schema v2 data model is the largest rewrite in the package's history. It changed the storage layout of the central object, the alignment strategy (no rownames; `findOverlaps()`-based), and the way modification context is represented. Earlier rewrites, such as the move from looped annotators to `annotateSites()`, were significant but narrower in scope.
+The two largest structural changes were the v0.3.0 vectorization (replacing loop-based, hardcoded functions with `findOverlaps()`-based, genome-agnostic ones) and the Schema v2 reset (moving positions into `rowRanges()`, deriving `mod_context`, and adding layered assays and result layers). Both are recorded in [Design decisions](background--design-decisions).
 
-## Forward roadmap
+## Roadmap
 
-The roadmap points the package along a deliberate sequence:
-
-- **0.2.x**: test quality. The current focus is replacing smoke tests with discriminating, known-value tests.
-- **0.99.0**: Bioconductor submission, the version reserved specifically for that purpose.
-- **1.0.0**: a stable release, explicitly not to be claimed before stability is earned.
-
-Beyond 1.0, the roadmap lists aspirational features (effect-size shrinkage, DMR calling, complex designs, QC reporting, and variance-stabilizing transformations) that are described as future ideas rather than commitments.
+| Version | Phase | Status |
+|---|---|---|
+| 0.2.0 | Schema v2, commaKit rename, result layers, assay provenance | Done |
+| 0.2.x | Test quality, parser hardening, docs synchronization | In progress |
+| 0.x.y | Real-data examples, performance benchmarks, Bioconductor hardening | Planned |
+| 0.99.0 | Bioconductor submission version | Future |
+| 1.0.0 | Stable public release | Future |

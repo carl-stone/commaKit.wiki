@@ -1,189 +1,228 @@
 # Differential methylation
 
-Active contributors: Carl Stone
+Active contributors: carl-stone
 
 ## Purpose
 
-Differential methylation testing identifies sites whose methylation differs
-between two sample conditions. `diffMethyl()` is the main entry point, analogous
-to `DESeq2::DESeq()`: it takes a [commaData](primitives--commadata) object,
-fits a statistical model per site, and returns the same object enriched with
-per-site results stored as a named [result layer](primitives--result-layers)
-and mirrored to bare `dm_*` columns in `rowData`. `results()` and
-`filterResults()` extract those results as tidy data frames.
+Differential methylation testing is the core analysis in commaKit. `diffMethyl()`
+takes a `commaData` object with samples in two conditions, fits a per-site
+statistical model within each modification context, and returns the same object
+enriched with per-site test results. It is the methylation analogue of
+`DESeq2::DESeq()`: one call in, an annotated object out.
 
-Testing runs once per modification context rather than pooling across the whole
-object (see [Sites and mod_context](primitives--sites-and-mod-context)), and
-multiple-testing correction is applied genome-wide across every context tested in
-a single call.
+The design enforces three commaKit-specific contracts that keep bacterial
+methylation results biologically meaningful:
 
-## Key functions
+- Test by `mod_context` (modification type crossed with motif), not just
+  modification type, so `6mA_GATC` and `6mA_ACCACC` are never pooled (D-001).
+- Report effect sizes on the beta scale (0-1) regardless of the backend's
+  internal parameterization (D-002).
+- Apply a single genome-wide multiple-testing correction across every context
+  tested in one call (D-003).
 
-| Function | File | Description |
+## Directory layout
+
+`diffMethyl()` and its supporting code live in `R/`:
+
+- `R/diffMethyl.R` - the exported `diffMethyl()` entry point and control flow.
+- `R/diffMethyl_helpers.R` - design resolution, group means, count
+  reconstruction, and result assembly shared by all backends.
+- `R/methylkit_wrapper.R`, `R/limma_wrapper.R`, `R/quasi_f.R` - the statistical
+  backends (see [Statistical backends](features--differential-methylation--backends)).
+- `R/results_methods.R` - `results()` and `filterResults()` extractors.
+- `R/result_layers.R` - named result-layer registry and the `dm_*` mirror.
+
+## Key abstractions
+
+| Abstraction | Where | What it is |
 |---|---|---|
-| `diffMethyl()` | `R/diffMethyl.R` | Main differential methylation entry point: validates inputs, resolves the two-level design, loops per `mod_context`, dispatches to a backend, applies genome-wide correction, and stores a result layer. |
-| `.resolveDiffMethylDesign()` | `R/diffMethyl_helpers.R` | Interprets the one-sided formula, enforces the single two-level contrast contract, and resolves reference/treatment levels. |
-| `.runQuasiF()` | `R/quasi_f.R` | Quasi-binomial F-test backend with empirical Bayes dispersion shrinkage (package-native, count-aware). |
-| `.runMethylKit()` | `R/methylkit_wrapper.R` | Default backend wrapping `methylKit::calculateDiffMeth()` (logistic regression, SLIM correction). |
-| `.runLimma()` | `R/limma_wrapper.R` | limma `eBayes` moderated t-test backend on M-value-transformed data. |
-| `.applyMultipleTesting()` | `R/multiple_testing.R` | Genome-wide p-value adjustment wrapping `stats::p.adjust()`. |
-| `results()` | `R/results_methods.R` | Extract a result layer as a tidy `data.frame` or `GRanges`. |
-| `filterResults()` | `R/results_methods.R` | Filter results by adjusted p-value and absolute effect size. |
+| `diffMethyl()` | `R/diffMethyl.R` | Main entry point; loops over mod contexts, dispatches to a backend, applies genome-wide correction, stores a result layer. |
+| `.resolveDiffMethylDesign()` | `R/diffMethyl_helpers.R` | Validates the two-level contract from the formula and reference level. |
+| `.computeDiffMethylGroupStats()` | `R/diffMethyl_helpers.R` | Computes per-group mean beta and `delta_beta` (treatment minus reference). |
+| `.resolveCountMatrices()` | `R/diffMethyl_helpers.R` | Reconstructs modified/unmodified read counts from beta and coverage, preferring observed count assays when present. |
+| `.assembleDiffMethylResult()` | `R/diffMethyl_helpers.R` | Packs `pvalue`, `delta_beta`, and per-level mean beta into a standard backend result frame. |
+| Result layer + `dm_*` mirror | `R/result_layers.R` | Named result stored in metadata; active layer mirrored into bare `dm_*` `rowData` columns. |
+| `results()` / `filterResults()` | `R/results_methods.R` | Tidy extraction and threshold filtering. |
 
 ## How it works
 
-### Formula and design contract
-
-`diffMethyl()` accepts a one-sided formula naming a single two-level comparison
-variable, for example `~ condition`. `.resolveDiffMethylDesign()`
-(`R/diffMethyl_helpers.R`) parses the formula and enforces the v1 contract:
-
-- Exactly one untransformed RHS variable. Multi-factor formulas, interactions,
-  offsets, transformed terms, and continuous covariates are intentionally not
-  yet interpreted and fail with a clear error directing the user to run a single
-  two-group comparison per call.
-- The named variable must exist in `sampleInfo(object)` / `colData()` and must
-  have exactly two distinct levels; one level or more than two levels is an
-  error.
-- The reference level is the supplied `reference`, or the first factor level, or
-  the alphabetically first value, matching R's default contrast behaviour. The
-  reported `dm_delta_beta` is the non-reference (treatment) level minus the
-  reference level.
-
-### Per-context loop and correction
+`diffMethyl()` validates inputs, resolves the design, loops over each
+modification context independently, dispatches each context to the selected
+backend, then corrects p-values once across the whole family before writing a
+result layer.
 
 ```mermaid
 flowchart TD
-  A[diffMethyl object, formula] --> B[Validate inputs and backend deps]
-  B --> C[Resolve two-level design: ref / treatment levels]
-  C --> D[Select mod contexts to test]
-  D --> E{For each mod_context}
-  E --> F[Subset sites; apply min_coverage NA-masking]
-  F --> G[Dispatch to backend: methylkit / quasi_f / limma]
-  G --> H[Per-site pvalue, delta_beta, per-group mean beta]
-  H --> E
-  E --> I[Collect pvalues across all contexts]
-  I --> J[Genome-wide BH correction p.adjust]
-  J --> K[Store named result layer + mirror dm_* into rowData]
+    A[diffMethyl object, formula, method] --> B[Validate args and dependencies]
+    B --> C[Filter sites by mod_context / mod_type / motif]
+    C --> D[.resolveDiffMethylDesign: one 2-level variable]
+    D --> E[Determine test_contexts]
+    E --> F{For each mod_context}
+    F --> G[Subset matrices; apply min_coverage: beta to NA below threshold]
+    G --> H[Dispatch to backend: methylkit / limma / quasi_f]
+    H --> I[Write pvalue, delta_beta, per-group means into full vectors]
+    I --> F
+    F --> J[Genome-wide p.adjust across ALL contexts at once]
+    J --> K[Assemble result_data DataFrame]
+    K --> L[Store layer + optional dm_* mirror]
+    L --> M[Return enriched commaData]
 ```
 
-When `mod_context = NULL` (default), every context present in the object is
-tested independently; `mod_type` and `motif` arguments narrow the set, and
-`mod_context` takes precedence over both. Within each context the methylation,
-coverage, and optional count assays (`mod_counts`, `canonical_counts`,
-`other_mod_counts`) are subset to that context's sites, and any sample with
-coverage below `min_coverage` (default 5) has its beta value masked to `NA`
-before the backend runs. Each backend returns a per-site `pvalue`, a
-`delta_beta` effect size, and one `mean_beta_<level>` column per condition level.
+### Per-mod_context looping
 
-Because this design separates biologically distinct events (for example 6mA at
-GATC from cytosine modifications at GATC), the per-context loop is a core
-contract (see [Design decisions](background--design-decisions), D-001). After
-all contexts are tested, the raw p-values are pooled and corrected together by
-`.applyMultipleTesting()` (`R/multiple_testing.R`), so the false-discovery-rate
-control is genome-wide across all tested contexts in the call rather than
-per-context (D-003). Sites that belong to no tested context, or that were
-untestable, remain `NA` and are excluded from correction.
+The loop key is `mod_context = paste(mod_type, motif, sep = "_")`, computed on
+demand from `rowRanges()` metadata. When motif is unavailable (for example
+Dorado/Megalodon data), the context falls back to `mod_type`. Sites are selected
+per context, and any site not belonging to a tested context receives `NA` across
+all `dm_*` columns.
 
-### Backends
+Context selection depends on the arguments:
 
-All four backends are dispatched from the per-context loop in `R/diffMethyl.R`
-and report `dm_delta_beta` on the original beta scale (0-1), even when the model
-fits on a transformed scale, so effect sizes stay comparable across methods.
+- `mod_context = NULL` (default): every context present in the object is tested.
+- `mod_context` supplied: takes precedence over `mod_type`/`motif`; the object
+  is filtered with `filterSites()` first.
+- `mod_type` supplied without `mod_context`: the loop is restricted to contexts
+  whose modification-type prefix matches.
 
-- `method = "methylkit"` (default, `R/methylkit_wrapper.R`): wraps
-  `methylKit::calculateDiffMeth()` (logistic regression with SLIM correction).
-  It is the default for compatibility with established methylKit workflows.
-- `method = "quasi_f"` (`R/quasi_f.R`): the preferred package-native,
-  count-aware option. It fits a per-site quasi-binomial GLM, collects per-site
-  dispersion and residual degrees of freedom, applies empirical Bayes shrinkage
-  with `limma::squeezeVar()`, and evaluates a moderated t-statistic against a
-  t-distribution with `d0 + df` degrees of freedom (a quasi-likelihood F-test).
-  Requires `limma`.
-- `method = "limma"` (`R/limma_wrapper.R`): transforms beta to M-values
-  (`M = log2((n_mod + alpha) / (n_unmod + alpha))`, pseudocount `alpha`, default
-  0.5), fits per-site OLS with `limma::lmFit()`, and applies `limma::eBayes()`
-  variance shrinkage. Effect sizes are still reported on the beta scale, not
-  back-transformed from M-value coefficients. Recommended for few replicates.
-  Requires `limma`.
+Each context is tested inside a `tryCatch()`. If one context fails, a warning is
+emitted and that context is skipped with `NA` results; other contexts still
+complete.
 
-The count-aware backends reconstruct modified/unmodified read counts via
-`.resolveCountMatrices()`, preferring observed `mod_counts`/`canonical_counts`/
-`other_mod_counts` assays when present and otherwise reconstructing from beta and
-coverage.
+### Formula handling
 
-### methylKit zero-coverage and zero-variance handling
+The formula is a one-sided formula naming exactly one two-level comparison
+variable, for example `~ condition`. `.resolveDiffMethylDesign()` enforces this
+contract strictly:
 
-`methylKit::calculateDiffMeth()` crashes on sites with no within-group variance
-(all samples fully methylated or fully unmethylated) because its internal reshape
-assumes two samples. `.runMethylKit()` filters those zero-variance sites out
-before building `methylRaw` objects and assigns them `p = NA`. It also removes
-sites where all samples have zero total coverage (which can happen after
-`min_coverage` masking) before calling `calculateDiffMeth()`, since `glm.fit`
-otherwise errors; these sites likewise retain `p = NA`. See
-[Pitfalls](background--pitfalls) for the methylKit zero-coverage behaviour.
-methylKit warnings (boundary fitted probabilities, non-convergence) are collected
-and summarized once per type rather than emitted per site.
+- Exactly one RHS term of order 1. Interactions, offsets, transformed terms, and
+  multiple terms are rejected with a clear message (expanded design support is
+  tracked in issue #215).
+- The variable must exist in `colData(object)` and contain no `NA`.
+- It must have exactly two distinct levels. Fewer than two, or more than two,
+  errors out; for multi-level variables the guidance is to subset to the two
+  groups you want to compare.
 
-### Output columns and result layers
+The reference level is chosen by the `reference` argument, or automatically:
+the first factor level if the column is a factor, otherwise the alphabetically
+first value (matching R's default contrast behaviour). `dm_delta_beta` is always
+the non-reference (treatment) level mean minus the reference level mean, so
+positive values indicate hypermethylation in treatment.
 
-Each call produces the columns:
+### Genome-wide multiple-testing correction
 
-- `dm_pvalue`: raw per-site p-value.
-- `dm_padj`: adjusted p-value (Benjamini-Hochberg by default).
-- `dm_delta_beta`: treatment-minus-reference mean methylation on the beta scale.
-- `dm_mean_beta_<condition>`: one column per condition level with per-group mean
-  beta.
+Every backend returns raw per-site p-values. `diffMethyl()` collects them into a
+single genome-wide vector spanning all tested contexts and calls
+`stats::p.adjust(pvalue_all, method = p_adjust_method)` once (default `"BH"`).
+Untestable sites keep `NA` p-values, but `p.adjust()` still uses the full vector
+length as the family size, so correction is not silently inflated by a backend
+dropping sites. This is a deliberate design choice: correction is genome-wide
+across contexts, not per-context.
 
-Results are stored as a named result layer in
-`metadata(object)$diffMethyl_results` and listed by `resultLayers()` (see
-[Result layers](primitives--result-layers)). Unnamed calls write to the
-compatibility layer `"diffMethyl"`; explicit `result_name` values let several
-runs coexist. By default (`make_default = TRUE`) the active layer is mirrored
-into the bare `dm_*` columns of `rowData` so existing `results()` and plotting
-workflows keep working.
+### Result columns
+
+The active result layer contributes these bare `dm_*` columns to `rowData`:
+
+| Column | Meaning |
+|---|---|
+| `dm_pvalue` | Raw p-value from the backend test. |
+| `dm_padj` | commaKit's backend-independent adjusted p-value. |
+| `dm_delta_beta` | Effect size on the beta scale: treatment mean beta minus reference mean beta. |
+| `dm_mean_beta_<condition>` | One column per condition level with per-group mean beta. |
+| `dm_methylkit_qvalue` | methylKit q-value; present only on methylKit-produced layers. |
+
+`dm_padj` is always commaKit's own adjusted p-value. The methylKit backend's
+native q-value is preserved separately as `dm_methylkit_qvalue` and never
+overwrites `dm_padj` (D-015). See [Statistical backends](features--differential-methylation--backends) for the
+full contract.
+
+### Extracting and filtering results
 
 `results()` (`R/results_methods.R`) returns a tidy `data.frame` (or `GRanges`
-with `as = "GRanges"`) for a chosen layer, joining site information with the
-result columns and supporting `mod_type` / `motif` / `mod_context` filtering.
-`filterResults()` wraps it to keep only sites with `dm_padj <= padj` and
-`abs(dm_delta_beta) >= delta_beta`, dropping `NA` rows.
+with `as = "GRanges"`), one row per site, combining site metadata (`chrom`,
+`position`, `strand`, `mod_type`, and so on) with the selected result layer's
+columns. It can filter by `mod_type`, `motif`, or `mod_context`, and select a
+non-default layer with `result` / `name` / `result_name`.
+
+`filterResults()` wraps `results()` and keeps sites where
+`dm_padj <= padj` and `abs(dm_delta_beta) >= delta_beta` (defaults 0.05 and 0.1),
+excluding sites with `NA` in either column.
+
+```r
+data(comma_example_data)
+dm  <- diffMethyl(comma_example_data, formula = ~condition, mod_type = "6mA")
+res <- results(dm)
+sig <- filterResults(dm, padj = 0.05, delta_beta = 0.2)
+```
+
+### Result layers and the dm_* mirror
+
+Each call can write a named result layer into
+`metadata(object)$diffMethyl_results`, letting several analysis runs coexist.
+Unnamed calls write to the compatibility layer `"diffMethyl"` and may replace it;
+explicit `result_name` values must be unique unless `overwrite = TRUE`. When
+`make_default = TRUE` (the default), the new layer becomes the active result and
+is mirrored into the bare `dm_*` `rowData` columns so `results()` and plotting
+workflows keep working. List layers with `resultLayers(object)`. See
+[Result layers](primitives--result-layers).
+
+### Edge cases
+
+- Zero-variance sites: sites where all samples are fully methylated (beta = 1)
+  or fully unmethylated (beta = 0) are untestable. The methylKit backend filters
+  them before fitting to avoid a crash and assigns `p = NA`.
+- Perfect separation / boundary fits: the methylKit backend collapses per-site
+  "fitted probabilities numerically 0 or 1" and convergence warnings into a
+  single summarized warning; the quasi_f backend retries under
+  `suppressWarnings` and leaves unfittable sites as `NA`.
+- Zero coverage: sites below `min_coverage` in a sample have their beta set to
+  `NA` for that sample. Sites with zero total coverage across all samples are
+  removed by the methylKit backend before `calculateDiffMeth()` to avoid a
+  `glm.fit` crash; they retain `p = NA` (gotcha G-001).
+- Too few testable sites: limma and quasi_f need at least two complete/testable
+  sites to estimate the empirical Bayes prior; otherwise the context returns all
+  `NA`.
 
 ## Integration points
 
-- Operates on a [commaData](primitives--commadata) object's methylation,
-  coverage, and count assays plus `colData()` sample metadata.
-- Reads sites grouped by `mod_context` (see
-  [Sites and mod_context](primitives--sites-and-mod-context)).
-- Writes [result layers](primitives--result-layers) and mirrored `dm_*`
-  rowData columns.
-- Downstream, [Enrichment analysis](features--enrichment-analysis) uses the significant
-  sites from `filterResults()` together with the annotation list-columns from
-  [Site annotation](features--site-annotation), and [Visualization](features--visualization)
-  plots p-values and effect sizes.
+- Consumes `methylation`, `coverage` (via `siteCoverage()`), and the optional
+  count assays `mod_counts`, `canonical_counts`, `other_mod_counts` from the
+  input `commaData` object.
+- Reads sample metadata from `colData()` to resolve the design.
+- Produces result layers consumed by `results()`, `filterResults()`, plotting
+  (volcano and heatmap), and [Enrichment](features--enrichment), which maps
+  significant sites up to genes.
+- Requires optional Bioconductor packages depending on the method: `methylKit`
+  for `"methylkit"`, `limma` for `"limma"` and `"quasi_f"`.
 
 ## Entry points for modification
 
-- To change the supported design contract (e.g. add multi-factor formulas), edit
-  `.resolveDiffMethylDesign()` in `R/diffMethyl_helpers.R`.
-- To change the per-context loop, coverage masking, result assembly, or result
-  layer storage, edit `diffMethyl()` in `R/diffMethyl.R`.
-- To add or change a statistical backend, edit `R/quasi_f.R`,
-  `R/methylkit_wrapper.R`, or `R/limma_wrapper.R`, and dispatch it from the loop
-  in `R/diffMethyl.R`.
-- To change multiple-testing behaviour, edit `.applyMultipleTesting()` in
-  `R/multiple_testing.R`.
-- To change how results are extracted or filtered, edit `results()` and
-  `filterResults()` in `R/results_methods.R`.
+- Add or change a backend: implement a `.runX()` returning the standard result
+  frame from `.assembleDiffMethylResult()`, then dispatch inside the loop in
+  `R/diffMethyl.R`. See [Statistical backends](features--differential-methylation--backends).
+- Change design/contrast rules: `.resolveDiffMethylDesign()` in
+  `R/diffMethyl_helpers.R` (multi-level support tracked in issue #215).
+- Change effect-size or count reconstruction: `.computeDiffMethylGroupStats()`
+  and `.resolveCountMatrices()` in `R/diffMethyl_helpers.R`.
+- Change result storage or the `dm_*` mirror: `R/result_layers.R`.
+- Change extraction/filtering behaviour: `R/results_methods.R`.
 
 ## Key source files
 
 | File | Role |
 |---|---|
-| `R/diffMethyl.R` | `diffMethyl()` main function: validation, per-context loop, correction, result-layer storage. |
-| `R/diffMethyl_helpers.R` | Design resolution, group-stat computation, count reconstruction, result assembly. |
-| `R/quasi_f.R` | `.runQuasiF()` quasi-binomial F-test backend. |
-| `R/methylkit_wrapper.R` | `.runMethylKit()` backend and methylKit warning summarization. |
-| `R/limma_wrapper.R` | `.runLimma()` M-value `eBayes` backend. |
-| `R/multiple_testing.R` | `.applyMultipleTesting()` genome-wide p-value adjustment. |
-| `R/results_methods.R` | `results()` and `filterResults()` extraction and filtering. |
+| `R/diffMethyl.R` | `diffMethyl()` entry point, context loop, genome-wide correction. |
+| `R/diffMethyl_helpers.R` | Design resolution, group stats, count reconstruction, result assembly. |
+| `R/methylkit_wrapper.R` | Default methylKit backend. |
+| `R/limma_wrapper.R` | limma eBayes backend on M-values. |
+| `R/quasi_f.R` | Native quasi-likelihood F-test backend. |
+| `R/results_methods.R` | `results()` and `filterResults()`. |
+| `R/result_layers.R` | Named result-layer registry and `dm_*` mirror. |
+
+## Related pages
+
+- [Statistical backends](features--differential-methylation--backends)
+- [Result layers](primitives--result-layers)
+- [The commaData object](primitives--commadata)
+- [Annotation](features--annotation)
+- [Enrichment](features--enrichment)
+- [Design decisions](background--design-decisions)
